@@ -1,6 +1,6 @@
 # START — ESP32 Firmware Core
 
-**Версия:** 0.8.0  
+**Версия:** 0.8.1  
 **Назначение:** минимальное ядро ESP32 с Wi-Fi provisioning, Web UI, Web OTA и ArduinoOTA.  
 **Профили:** ESP32-C3, ESP32-2432S028 (CYD), ESP32-S3-WROOM-1 N16R8.
 
@@ -70,7 +70,7 @@ Setup AP использует уникальный для каждой плат�
 
 ## Секреты
 
-Создать локальные секреты можно автоматически (Windows PowerShell):
+При первой сборке PlatformIO автоматически создаёт локальный `include/project_secrets.h` с уникальными случайными секретами. Ручной запуск PowerShell-скрипта больше не требуется. Если файл уже существует, он не перезаписывается. Логин и пароли Web UI/ArduinoOTA хранятся в этом файле — откройте его локально и сохраните значения в менеджере паролей.\n\nДополнительно можно создать секреты заранее (Windows PowerShell):
 
 ```powershell
 .\tools\prepare-local-secrets.ps1
@@ -145,7 +145,7 @@ pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
 
 Профили используют отдельные таблицы разделов с двумя OTA app slots. Это обязательное условие для безопасного обновления прошивки по OTA. Для 4 MB и 16 MB используются разные CSV.
 
-## Проверки v0.8.0
+## Проверки v0.8.1
 
 - Host compile and behavior test for the event dispatcher (GNU C++11): PASS.
 - GitHub Actions: ручной запуск; матрица C3/CYD/S3. Автоматический запуск и публикация firmware artifacts отключены.
