@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## 0.7.0 — 2026-12-27
 - Wi-Fi provisioning now tests candidate credentials before committing them to NVS; failed attempts retain previous saved networks and restore the previous connection.
 - Added password-protected Setup AP portal with captive DNS redirect, network scan and mobile-first credential form; setup routes are available only while Setup AP is active.
 - Setup AP password is derived per board from the local secret seed and ESP32 MAC; shown on CYD/QR and Serial, never exposed by Web API.
