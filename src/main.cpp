@@ -259,11 +259,11 @@ void setupRoutes() {
   server.on("/api/wifi/scan", HTTP_GET, [](AsyncWebServerRequest* request) {
     if (!requireAuth(request)) return;
     if (wifiScanActive && scanForConnection) {
-      request->send(409, "application/json", "{\\"error\\":\\"wifi_connect_scan_busy\\"}");
+      request->send(409, "application/json", "{\"error\":\"wifi_connect_scan_busy\"}");
       return;
     }
     if (wifiScanActive || pendingWifiScan) {
-      request->send(202, "application/json", "{\\"scanning\\":true}");
+      request->send(202, "application/json", "{\"scanning\":true}");
       return;
     }
     if (lastScanJson.length() > 0) {
@@ -273,7 +273,7 @@ void setupRoutes() {
       return;
     }
     pendingWifiScan = true;
-    request->send(202, "application/json", "{\\"scanning\\":true}");
+    request->send(202, "application/json", "{\"scanning\":true}");
   });
 
   server.on("/api/wifi", HTTP_POST,
