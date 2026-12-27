@@ -39,7 +39,7 @@ $content = @"
 #define START_ARDUINO_OTA_PASSWORD "$otaPassword"
 "@
 
-$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 [System.IO.File]::WriteAllText($SecretsPath, $content, $utf8NoBom)
 
 Write-Host ""
