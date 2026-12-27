@@ -17,7 +17,6 @@
 #define PIN_TFT_BL   21          // подсветка (PWM через LEDC)
 #define TFT_WIDTH    240
 #define TFT_HEIGHT   320
-#define TFT_BL_CHANNEL 7         // LEDC-канал (Arduino tone() занимает 0/1)
 #define TFT_BL_FREQ    5000
 #define TFT_BL_RES     8
 #define TFT_DEFAULT_BRIGHTNESS 70
