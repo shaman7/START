@@ -1,7 +1,7 @@
 #include "ui_screens.h"
 #include "tft_config.h"
 #include "project_config.h"
-#include <QRCode.h>
+#include <qrcode.h>
 #include <cstring>
 #include <stdio.h>
 
@@ -39,7 +39,7 @@ static void drawQr(const char* ssid,const char* pass) {
   for(int f=0;f<2;f++) { size_t e=0; for(size_t i=0;fields[f][i] && e+2<sizeof(escaped[f]);i++) { char c=fields[f][i]; if(c=='\\'||c==';'||c==','||c=='"'||c==':') escaped[f][e++]='\\'; escaped[f][e++]=c; } escaped[f][e]=0; }
   snprintf(payload,sizeof(payload),"WIFI:T:WPA;S:%s;P:%s;;",escaped[0],escaped[1]);
   QRCode q; uint8_t data[qrcode_getBufferSize(12)];
-  qrcode_initText(&q,data,12,ECC_MEDIUM,payload);
+  if(qrcode_initText(&q,data,12,ECC_MEDIUM,payload)<0) return;
   const int scale=2, size=q.size*scale, ox=10, oy=47;
   tft.fillRect(ox-3,oy-3,size+6,size+6,WHITE);
   for(uint8_t y=0;y<q.size;y++) for(uint8_t x=0;x<q.size;x++)
