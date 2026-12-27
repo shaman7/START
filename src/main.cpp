@@ -12,7 +12,6 @@ AsyncWebServer server(START_HTTP_PORT);
 Preferences prefs;
 unsigned long lastWifiAttempt = 0;
 unsigned long wifiConnectStartedAt = 0;
-unsigned long lastStatusPush = 0;
 unsigned long rebootAt = 0;
 unsigned long lastApRetryAt = 0;
 bool apMode = false;
@@ -279,6 +278,7 @@ void setupRoutes() {
 
   server.on("/api/wifi", HTTP_POST,
     [](AsyncWebServerRequest* request) {
+      if (!requireAuth(request)) return;
       request->send(400, "application/json", "{\"error\":\"missing_body\"}");
     },
     nullptr,
@@ -326,6 +326,7 @@ void setupRoutes() {
 
   server.on("/api/config", HTTP_POST,
     [](AsyncWebServerRequest* request) {
+      if (!requireAuth(request)) return;
       request->send(400, "application/json", "{\"error\":\"missing_body\"}");
     },
     nullptr,
@@ -442,7 +443,7 @@ void loop() {
         JsonArray arr = doc.to<JsonArray>();
         for (int i = 0; i < n; ++i) {
           String ssid = WiFi.SSID(i);
-          if (ssid.isEmpty()) continue;
+          if (ssid.length() == 0) continue;
           JsonObject item = arr.add<JsonObject>();
           item["ssid"] = ssid;
           item["rssi"] = WiFi.RSSI(i);
@@ -457,7 +458,7 @@ void loop() {
       wifiScanActive = false;
       if (scanForConnection && savedWifiCount > 0) beginWifiConnection(0);
       scanForConnection = false;
-      if (lastScanJson.isEmpty()) lastScanJson = "[]";
+      if (lastScanJson.length() == 0) lastScanJson = "[]";
     }
   }
   if (apMode && WiFi.status() == WL_CONNECTED) {
@@ -489,9 +490,6 @@ void loop() {
     lastWifiAttempt = now;
     Serial.println("[NET] Wi-Fi reconnect attempt");
     WiFi.reconnect();
-  }
-  if (now - lastStatusPush >= START_STATUS_PUSH_MS) {
-    lastStatusPush = now;
   }
 #if START_ENABLE_TFT_DISPLAY
   displayUpdate({
