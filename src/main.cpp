@@ -841,7 +841,7 @@ void loop() {
   if(WiFi.status()==WL_CONNECTED && (!internetChecked || now-lastInternetProbeAt>=60000UL)){
     lastInternetProbeAt=now; internetChecked=true; WiFiClient probe; probe.setTimeout(1200);
     internetConnected=probe.connect("1.1.1.1",80,1200); probe.stop();
-  } else if(WiFi.status()!=WL_CONNECTED){internetConnected=false;internetChecked=true;}
+  } else if(WiFi.status()!=WL_CONNECTED){internetConnected=false;internetChecked=false;}
   if (!apMode && WiFi.status() != WL_CONNECTED &&
       now - lastWifiAttempt >= START_WIFI_RETRY_MS) {
     lastWifiAttempt = now;
