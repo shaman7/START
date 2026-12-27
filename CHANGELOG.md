@@ -1,7 +1,7 @@
 # CHANGELOG
 
 ## 0.8.0 — 2026-12-27
-- Added crash-loop detection based on ESP32 reset reasons and a persistent boot guard. After three consecutive watchdog/panic/brownout resets, START enters Recovery Mode and does not load optional modules or attempt normal STA startup.
+- Added a 30-second task watchdog and persistent crash-loop guard. Three consecutive watchdog/panic/brownout resets latch Recovery Mode across power cycles; optional modules and normal STA startup are skipped until Web OTA succeeds or the user explicitly retries normal boot.
 - Added authenticated Recovery page with Web OTA and an explicit retry-normal-boot action. A normal boot is marked healthy after 60 seconds; successful Web OTA clears the previous crash counter.
 - Wi-Fi credentials are tested before being committed to NVS; failed attempts retain the previous saved networks.
 - Corrected Web UI feedback so it reports provisioning as a test until the new network has actually connected.
