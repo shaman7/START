@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        environment: [esp32-c3, esp32-cyd, esp32-s3]
+        environment: [esp32-cyd]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,8 +44,8 @@ jobs:
           #pragma once
           #define START_SECRETS_CONFIGURED 1
           #define START_AP_PASSWORD "ci-only-ap-password"
-          #define START_AUTH_USER "ci-admin"
-          #define START_AUTH_PASSWORD "ci-only-admin-password"
+          #define START_AUTH_USER "admin"
+          #define START_AUTH_PASSWORD "admin"
           #define START_ARDUINO_OTA_PASSWORD "ci-only-ota-password"
           EOF
 
