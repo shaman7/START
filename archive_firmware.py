@@ -7,7 +7,8 @@ from SCons.Script import Import
 Import("env")
 
 SKIP_DIRS = {".pio", ".git", "archive", "__pycache__"}
-SKIP_EXTS = (".gz", ".pyc")
+SKIP_EXTS = (".gz", ".pyc", ".bin", ".elf", ".map")
+SKIP_FILES = {"project_secrets.h"}
 
 
 def get_version(project_dir):
@@ -35,6 +36,8 @@ def archive_project(source, target, env):
                     continue
                 full = os.path.join(root, name)
                 rel = os.path.relpath(full, project_dir)
+                if os.path.basename(rel) in SKIP_FILES:
+                    continue
                 zf.write(full, os.path.join(f"START_v{version}", rel))
 
     print(f"[archive] Saved {os.path.relpath(zip_path, project_dir)}")
