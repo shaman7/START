@@ -157,7 +157,7 @@ void startAccessPoint() {
   }
   apMode = true;
   lastApRetryAt = millis();
-  Serial.printf("[NET] Setup AP: %s at %s\\n", START_AP_SSID, WiFi.softAPIP().toString().c_str());
+  Serial.printf("[NET] Setup AP: %s at %s\n", START_AP_SSID, WiFi.softAPIP().toString().c_str());
 }
 
 void beginWifiConnection(size_t index) {
@@ -169,7 +169,7 @@ void beginWifiConnection(size_t index) {
   WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
   lastWifiAttempt = millis();
   wifiConnectStartedAt = lastWifiAttempt;
-  Serial.printf("[NET] Connecting to saved Wi-Fi: %s\\n", wifiSsid.c_str());
+  Serial.printf("[NET] Connecting to saved Wi-Fi: %s\n", wifiSsid.c_str());
 }
 
 void startWifiScan(bool forConnection) {
@@ -177,7 +177,7 @@ void startWifiScan(bool forConnection) {
   scanForConnection = forConnection;
   WiFi.scanDelete();
   const int ret = WiFi.scanNetworks(true, true);
-  Serial.printf("[SCAN] start ret=%d mode=%d\\n", ret, static_cast<int>(WiFi.getMode()));
+  Serial.printf("[SCAN] start ret=%d mode=%d\n", ret, static_cast<int>(WiFi.getMode()));
   wifiScanActive = (ret == WIFI_SCAN_RUNNING || ret >= 0);
   if (!wifiScanActive) {
     if (forConnection && savedWifiCount > 0) beginWifiConnection(0);
