@@ -159,11 +159,11 @@ void beginArduinoOta() {
   ArduinoOTA.onStart([]() { Serial.println("[OTA] ArduinoOTA update started"); });
   ArduinoOTA.onEnd([]() { Serial.println("[OTA] ArduinoOTA update complete"); });
   ArduinoOTA.onError([](ota_error_t error) {
-    Serial.printf("[OTA] ArduinoOTA error: %u\\n", static_cast<unsigned>(error));
+    Serial.printf("[OTA] ArduinoOTA error: %u\n", static_cast<unsigned>(error));
   });
   ArduinoOTA.begin();
   arduinoOtaStarted = true;
-  Serial.printf("[OTA] ArduinoOTA ready: %s\\n", deviceName.c_str());
+  Serial.printf("[OTA] ArduinoOTA ready: %s\n", deviceName.c_str());
 }
 
 void startAccessPoint() {
