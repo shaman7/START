@@ -9,6 +9,7 @@ enum class State : unsigned char {
   BOOT,
   CONNECTING,
   AP_MODE,
+  AP_STA_CONNECTING,
   CONNECTED,
   DISCONNECTED
 };
@@ -40,7 +41,7 @@ bool subscribe(const Subscriber& subscriber);
 State currentState();
 
 void emitBoot();
-void emitConnecting(const char* ssid);
+void emitConnecting(const char* ssid, bool setupApActive = false);
 void emitApStarted(const char* apSsid, const char* apPassword, const char* ip);
 void emitConnected(const char* ssid, const char* ip);
 void emitDisconnected(const char* ssid);
