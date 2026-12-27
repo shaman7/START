@@ -98,7 +98,7 @@ void beginBootGuard() {
   bootPrefs.putBool("pending", true);
   bootPrefs.putBool("recovery", recoveryMode);
   bootPrefs.end();
-  Serial.printf("[BOOT] reset=%d crash_count=%u recovery=%s\\n",
+  Serial.printf("[BOOT] reset=%d crash_count=%u recovery=%s\n",
                 static_cast<int>(reason), failures, recoveryMode ? "yes" : "no");
 }
 
@@ -119,7 +119,7 @@ void beginTaskWatchdog() {
     const esp_err_t addResult = esp_task_wdt_add(NULL);
     taskWatchdogReady = (addResult == ESP_OK || addResult == ESP_ERR_INVALID_STATE);
   }
-  Serial.printf("[WDT] task watchdog %s (30 s)\\n", taskWatchdogReady ? "active" : "unavailable");
+  Serial.printf("[WDT] task watchdog %s (30 s)\n", taskWatchdogReady ? "active" : "unavailable");
 }
 
 void feedTaskWatchdog() {
