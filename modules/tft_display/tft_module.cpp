@@ -17,7 +17,7 @@ static QueueHandle_t queue=nullptr;
 static char apSsid[33]="START-SETUP", apPassword[64]="", apIp[20]="192.168.4.1";
 static char selectedSsid[33]="", password[64]="";
 static char netNames[5][33]; static int netRssi[5]; static size_t netCount=0;
-static bool showPassword=false, touchWasDown=false; static uint8_t layout=0;
+static bool showPassword=false, touchWasDown=false, moduleOwnsScan=false; static uint8_t layout=0;
 static Screen screen=Screen::SPLASH;
 static uint32_t lastTouch=0;
 
@@ -37,10 +37,11 @@ static void onState(void*,const StartEvents::Event& e){ if(e.state==StartEvents:
 
 static void startScan() {
   int state=WiFi.scanComplete();
-  if(state==WIFI_SCAN_RUNNING) return;
+  if(state==WIFI_SCAN_RUNNING) { moduleOwnsScan=false; screen=Screen::SCAN; drawScan("CORE SCAN BUSY",nullptr,nullptr,0); return; }
   WiFi.scanDelete();
-  WiFi.scanNetworks(true,true);
-  screen=Screen::SCAN; drawScan("SCANNING...",nullptr,nullptr,0);
+  const int started=WiFi.scanNetworks(true,true);
+  moduleOwnsScan=(started==WIFI_SCAN_RUNNING || started>=0);
+  screen=Screen::SCAN; drawScan(moduleOwnsScan?"SCANNING...":"SCAN BUSY",nullptr,nullptr,0);
 }
 static void finishScan() {
   int n=WiFi.scanComplete(); if(n==WIFI_SCAN_RUNNING) return;
@@ -103,7 +104,7 @@ static void task(void*) {
       else if(m.type==4){screen=Screen::RUNNING;drawRunning(m.ssid,m.ip);}
       else if(m.type==5){screen=Screen::CONNECTING;drawConnecting("Connection lost");}
     }
-    if(screen==Screen::SCAN && WiFi.scanComplete()!=WIFI_SCAN_RUNNING) finishScan();
+    if(screen==Screen::SCAN && moduleOwnsScan && WiFi.scanComplete()!=WIFI_SCAN_RUNNING) { finishScan(); moduleOwnsScan=false; }
     uint16_t x=0,y=0; bool down=touchPressed(x,y);
     if(down && !touchWasDown) handleTouch(x,y);
     touchWasDown=down;
