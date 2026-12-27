@@ -29,7 +29,7 @@
 
 Состояния Wi-Fi: `UNKNOWN`, `BOOT`, `CONNECTING`, `AP_MODE`, `AP_STA_CONNECTING`, `CONNECTED`, `DISCONNECTED`. Recovery Mode — отдельное состояние загрузки Core, а не разновидность Wi-Fi provisioning.
 
-Модули подписываются через `StartEvents::subscribe()`. Реестр фиксированный (до 8 подписчиков), без динамического выделения памяти. Callbacks синхронные; строки события действительны только во время callback. Пароль Setup AP передаётся callback `onApStarted`; его нельзя отдавать через API. Для плат без дисплея пароль выводится в Serial при запуске Setup AP.
+Модули подписываются через `StartEvents::subscribe()`. Реестр фиксированный (до 8 подписчиков), без динамического выделения памяти. Callbacks синхронные; строки события действительны только во время callback. Событие Setup AP передаёт пустую строку пароля: точка открытая.
 
 Browser Builder может сгенерировать `startRegisterModules()`. Ядро вызывает этот слабый hook до события `onBoot`; функция регистрирует callbacks включённых модулей. Если hook не определён, Core работает самостоятельно. Конкретные модули и их библиотеки не подключаются напрямую из `main.cpp`.
 
@@ -46,15 +46,15 @@ Setup AP всегда работает в режиме `WIFI_AP_STA`, в том 
 
 Настройки TFT_eSPI задаются build flags только в environment `esp32-cyd` и повторяют рабочую конфигурацию BMS-CYD. Для CYD закреплена платформа `espressif32@6.6.0` (Arduino-ESP32 2.x), поскольку TFT_eSPI 2.5.x использует старые определения SPI Host; C3/S3 остаются на общей платформе проекта.
 
-Setup AP использует уникальный для каждой платы пароль: SHA-256 от локального секрета `START_AP_PASSWORD` и MAC-адреса. Получается 20-символьный hex-пароль, стабильный между перезапусками этой платы. Он показывается на CYD/QR и в Serial для плат без дисплея. Пароль не возвращается через Web API. QR generator — встроенный Nayuki QR Code generator (C, MIT). Core использует только Event API и `start_wifi_service.h`.
+Setup AP открытая, без WPA2-пароля. QR generator — встроенный Nayuki QR Code generator (C, MIT). Core использует только Event API и `start_wifi_service.h`.
 
 **Аппаратная проверка этой ревизии ещё не выполнена.** Профиль перенесён из рабочего BMS-CYD, но ориентацию, изображение и touch необходимо подтвердить на физической CYD. Платы с ST7789 требуют отдельного профиля.
 
 ## Режимы запуска
 
-- **Setup Mode:** первый запуск без сохранённых сетей или восстановление связи; защищённая WPA2 точка `START-SETUP`, captive DNS и страница настройки.
-- **Normal Mode:** обычное подключение STA, Web UI/API с Basic Auth, Web OTA и ArduinoOTA.
-- **Recovery Mode:** после трёх подряд reset-причин watchdog/panic/brownout. Core не запускает подключение к сохранённой STA и пропускает регистрацию обычных функциональных модулей. Если плата поддерживает recovery-safe display hook, загружается только экран восстановления: на CYD он показывает QR и пароль Setup AP; на платах без дисплея пароль доступен в Serial. Доступна защищённая точка Setup AP и отдельная страница `/recovery` с авторизованным Web OTA и ручным сбросом счётчика для повторной попытки обычного запуска. Успешный обычный запуск помечается через 60 секунд стабильной работы.
+- **Setup Mode:** первый запуск без сохранённых сетей или восстановление связи; открытая точка `START-SETUP`, captive DNS и страница настройки.
+- **Normal Mode:** обычное подключение STA, открытые Web UI/API, Web OTA и ArduinoOTA без пароля.
+- **Recovery Mode:** после трёх подряд reset-причин watchdog/panic/brownout. Core не запускает подключение к сохранённой STA и пропускает регистрацию обычных функциональных модулей. Если плата поддерживает recovery-safe display hook, загружается только экран восстановления: на CYD он показывает QR открытой Setup AP. Доступна открытая точка Setup AP и отдельная страница `/recovery` с Web OTA без авторизации и ручным сбросом счётчика для повторной попытки обычного запуска. Успешный обычный запуск помечается через 60 секунд стабильной работы.
 
 Для обнаружения зависания основного loop включён task watchdog. На ESP-IDF 5.x он настраивается на 30 секунд; на CYD-профиле с ESP-IDF 4.x используется timeout, с которым watchdog уже собран в Arduino SDK (API этой версии не позволяет безопасно перенастроить уже инициализированный TWDT). Три последовательных watchdog/panic/brownout reset фиксируются в NVS и защёлкивают Recovery Mode; отключение питания или обычная программная перезагрузка не снимают защёлку. Она сбрасывается только после успешного Web OTA либо явной команды повторного запуска. Recovery Mode не является защитой от всех аппаратных неисправностей: питание и сама плата требуют отдельной диагностики.
 
@@ -91,33 +91,21 @@ pio run -e esp32-s3
 pio run -e esp32-c3 -t upload
 ```
 
-Web OTA: открыть IP устройства в браузере, авторизоваться и загрузить firmware `.bin`.
+Web OTA: открыть IP устройства в браузере и загрузить firmware `.bin` (отладочная версия без авторизации).
 
-ArduinoOTA через PlatformIO (пароль должен совпадать с `START_ARDUINO_OTA_PASSWORD`):
+ArduinoOTA в отладочной версии работает без пароля:
 
-macOS/Linux:
 ```bash
-export START_ARDUINO_OTA_PASSWORD="your-device-ota-password"
-pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
+pio run -e esp32-cyd-ota -t upload --upload-port 192.168.1.50
 ```
-
-Windows PowerShell:
-```powershell
-$env:START_ARDUINO_OTA_PASSWORD = "your-device-ota-password"
-pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
-```
-
-Для других плат заменить environment на `esp32-cyd-ota` или `esp32-s3-ota`.
 
 ## Первый запуск
 
-1. Создать локальный `include/project_secrets.h`.
-2. Загрузить прошивку по USB.
-3. При отсутствии сохранённой Wi-Fi сети устройство поднимет защищённую AP `START-SETUP`. Пароль будет показан на CYD/QR или в Serial (115200).
-4. Подключиться к AP. Captive portal откроет страницу настройки; если телефон не открыл её автоматически, перейти на `http://192.168.4.1/setup`.
-5. Выбрать сеть или ввести SSID и пароль. START проверит подключение, и только после успеха сохранит новые данные. При ошибке старые credentials останутся в NVS.
-6. После успешной проверки Setup AP отключится (через короткое окно подтверждения). Панель устройства затем доступна по IP с HTTP Basic Auth.
-7. Web OTA доступен из раздела «Система»; ArduinoOTA активируется автоматически при подключении к STA.
+1. Загрузить прошивку по USB.
+2. При отсутствии сохранённой Wi-Fi сети устройство поднимет открытую точку `START-SETUP` без пароля.
+3. Подключиться к ней и открыть `http://192.168.4.1/setup`.
+4. Ввести SSID и пароль домашней Wi-Fi сети. START проверит подключение и сохранит данные только после успеха.
+5. Web UI, API и Web OTA доступны без авторизации; ArduinoOTA также без пароля.
 
 ## API
 
@@ -130,7 +118,7 @@ pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
 - `GET /api/wifi/saved`, `POST /api/wifi`, `POST /api/wifi/delete` — сохранённые сети.
 - `POST /api/ota` — Web OTA multipart upload.
 - `POST /api/reboot` — перезагрузка.
-- `GET /recovery`, `POST /api/recovery/retry` — авторизованная страница и сброс счётчика Recovery Mode; доступны только при активном Recovery Mode.
+- `GET /recovery`, `POST /api/recovery/retry` — страница и сброс счётчика Recovery Mode без авторизации; доступны только при активном Recovery Mode.
 
 ## Partition layout
 
