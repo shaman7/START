@@ -12,7 +12,7 @@
 
 namespace TftDisplay {
 Display tft;
-struct Message { uint8_t type; char ssid[33]; char password[64]; char ip[20]; };
+struct Message { uint8_t type; char ssid[33]; char password[64]; char ip[20]; uint8_t value; uint8_t second; };
 static QueueHandle_t queue=nullptr;
 static char apSsid[33]="START-SETUP", apPassword[64]="", apIp[20]="192.168.4.1";
 static char selectedSsid[33]="", password[64]="";
@@ -92,7 +92,9 @@ static void handleTouch(uint16_t x,uint16_t y) {
   }
 }
 static void task(void*) {
-  pinMode(21,OUTPUT); digitalWrite(21,HIGH);
+  ledcSetup(7, 5000, 8);
+  ledcAttachPin(21, 7);
+  ledcWrite(7, 255);
   pinMode(36,INPUT);
   tft.init(); tft.setRotation(1); drawSplash(); vTaskDelay(pdMS_TO_TICKS(1300));
   screen=Screen::CONNECTING; drawConnecting("Starting...");
@@ -100,6 +102,7 @@ static void task(void*) {
   for(;;) {
     if(xQueueReceive(queue,&m,pdMS_TO_TICKS(20))==pdTRUE) {
       if(m.type==1){drawSplash();}
+      else if(m.type==7){ ledcWrite(7, m.value); tft.setRotation(m.second & 0x03); drawSplash(); }
       else if(m.type==2){screen=Screen::CONNECTING;drawConnecting(m.ssid);}
       else if(m.type==6){if(screen==Screen::PROVISION_HOME){tft.fillRect(177,8,135,18,0x18E3);tft.setTextSize(1);tft.setTextColor(0x05FF,0x18E3);tft.setCursor(181,13);tft.print("STA CONNECTING");}else {screen=Screen::CONNECTING;drawConnecting(m.ssid);}}
       else if(m.type==3){strlcpy(apSsid,m.ssid,sizeof(apSsid));strlcpy(apPassword,m.password,sizeof(apPassword));strlcpy(apIp,m.ip,sizeof(apIp));screen=Screen::PROVISION_HOME;drawProvisionHome(apSsid,apPassword,apIp);}
@@ -113,6 +116,12 @@ static void task(void*) {
     vTaskDelay(pdMS_TO_TICKS(25));
   }
 }
+}
+bool tftModuleSetSettings(uint8_t brightness, uint8_t rotation) {
+  using namespace TftDisplay;
+  if (!queue) return false;
+  Message m{}; m.type = 7; m.value = brightness; m.second = rotation;
+  return xQueueSend(queue, &m, 0) == pdTRUE;
 }
 bool tftModuleRegister() {
   using namespace TftDisplay;
