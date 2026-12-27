@@ -45,6 +45,8 @@
     }
     $('#rssiValue').textContent = d.wifi_connected ? d.rssi : '—';
     $('#wifiModeValue').textContent = d.wifi_mode || '—';
+    const internet = $('#internetStatus');
+    if (internet) internet.textContent = !d.internet_checked ? 'Проверка…' : (d.internet_connected ? 'Доступен' : 'Нет доступа');
     $('#heapValue').textContent = Math.round((d.heap_free || 0) / 1024);
     $('#uptimeValue').textContent = fmtUptime(d.uptime_ms);
     $('#ipValue').textContent = d.ip || '—';
