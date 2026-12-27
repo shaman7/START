@@ -63,11 +63,11 @@ Core calls the weak `startRegisterModules()` hook before publishing `onBoot`. If
 
 Fallback/setup path:
 
-`BOOT / CONNECTING → AP_MODE → CONNECTING → CONNECTED`
+`BOOT / CONNECTING → AP_MODE → AP_STA_CONNECTING → CONNECTED`
 
 Connection loss:
 
-`CONNECTED → DISCONNECTED → CONNECTING` (or `AP_MODE` when Setup AP starts).
+`CONNECTED → DISCONNECTED → CONNECTING` (or `AP_MODE → AP_STA_CONNECTING` while Setup AP stays active).
 
 Setup AP always uses `WIFI_AP_STA`, allowing station scans while the AP remains available. A module must not change the global Wi-Fi mode itself; Core owns Wi-Fi lifecycle and recovery.
 
