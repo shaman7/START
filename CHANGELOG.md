@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0.8.2 — 2026-12-27
+- Temporarily removed all passwords for hardware bring-up: open Setup AP, unauthenticated Web UI/API/Web OTA/Recovery, and passwordless ArduinoOTA.
+- Removed the local secrets header requirement and automatic secret generation from the PlatformIO build.
+- CYD Setup QR now encodes an open Wi-Fi network and the screen shows OPEN security instead of an AP password.
+- Kept the home Wi-Fi password field: it is only used when the user chooses to connect the board to their router.
+- This is an intentionally insecure debug-only configuration; restore access controls before deployment.
+
 ## 0.8.1 — 2026-12-27
 - Fixed first-build failure in VS Code / PlatformIO: the pre-build script now creates ignored local credentials automatically when `include/project_secrets.h` is missing.
 - Generated credentials use Python's cryptographically secure `secrets` module and are unique per local project copy; an existing secrets file is never overwritten.
