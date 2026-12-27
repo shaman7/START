@@ -61,7 +61,7 @@ void drawRunning(const char* ssid,const char* ip) {
   tft.setCursor(14,126); tft.setTextColor(ACCENT,BG); tft.print(ssid?ssid:"");
   tft.setTextColor(WHITE,BG); tft.setCursor(14,169); tft.print("IP: ");
   tft.setTextColor(ACCENT,BG); tft.print(ip?ip:"");
-  tft.setTextSize(1); tft.setTextColor(MUTED,BG); tft.setCursor(14,220); tft.print("Web OTA: available in browser");
+  tft.setTextSize(1); tft.setTextColor(MUTED,BG); tft.setCursor(14,220); tft.print("Web OTA + ArduinoOTA");
   tft.fillRoundRect(275,4,40,26,6,ACCENT); tft.setTextColor(BG,ACCENT); tft.setCursor(284,12); tft.print("WiFi");
 }
 void drawScan(const char* title,const char* names[],const int rssi[],size_t count) {
