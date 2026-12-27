@@ -39,6 +39,7 @@ bool arduinoOtaStarted = false;
 bool recoveryMode = false;
 bool bootMarkedOk = false;
 bool taskWatchdogReady = false;
+bool taskWatchdogUsingExistingConfig = false;
 uint8_t badBootCount = 0;
 unsigned long bootOkAt = 0;
 bool pendingWifiReconnect = false;
@@ -113,13 +114,22 @@ void beginTaskWatchdog() {
   if (result == ESP_ERR_INVALID_STATE) result = esp_task_wdt_reconfigure(&config);
 #else
   esp_err_t result = esp_task_wdt_init(30, true);
-  if (result == ESP_ERR_INVALID_STATE) result = ESP_OK;
+  if (result == ESP_ERR_INVALID_STATE) {
+    // ESP-IDF 4.x has no runtime reconfigure API; retain the SDK timeout.
+    taskWatchdogUsingExistingConfig = true;
+    result = ESP_OK;
+  }
 #endif
   if (result == ESP_OK) {
     const esp_err_t addResult = esp_task_wdt_add(NULL);
     taskWatchdogReady = (addResult == ESP_OK || addResult == ESP_ERR_INVALID_STATE);
   }
-  Serial.printf("[WDT] task watchdog %s (30 s)\n", taskWatchdogReady ? "active" : "unavailable");
+#if ESP_IDF_VERSION_MAJOR >= 5
+  Serial.printf("[WDT] task watchdog %s (30 s)\\n", taskWatchdogReady ? "active" : "unavailable");
+#else
+  Serial.printf("[WDT] task watchdog %s (%s)\\n", taskWatchdogReady ? "active" : "unavailable",
+                taskWatchdogUsingExistingConfig ? "SDK-configured timeout" : "30 s");
+#endif
 }
 
 void feedTaskWatchdog() {
