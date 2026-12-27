@@ -22,6 +22,7 @@
     <nav class="nav">
       <button class="nav-item active" data-page="overview"><i>◫</i>Обзор</button>
       <button class="nav-item" data-page="network"><i>⌁</i>Сеть</button>
+      <button class="nav-item" data-page="modules"><i>▦</i>Модули</button>
       <button class="nav-item" data-page="system"><i>⚙</i>Система</button>
     </nav>
     <div class="sidebar-bottom">
@@ -42,6 +43,7 @@
       </div>
     </header>
     <div class="content">
+      <div class="api-error hidden" id="apiError" role="alert"></div>
       <section class="page active" id="page-overview">
         <div class="page-heading">
           <div>
@@ -104,6 +106,30 @@
         </div>
       </section>
 
+      
+      <section class="page" id="page-modules">
+        <div class="page-heading">
+          <div>
+            <h1>Модули<span class="accent">.</span></h1>
+            <p>Состояние модулей в START SEED v0.8.3.</p>
+          </div>
+        </div>
+        <div class="module-grid">
+          <article class="module-card disabled" aria-disabled="true">
+            <div class="module-head"><span class="module-icon">⌁</span><span class="status-badge offline">НЕДОСТУПНО</span></div>
+            <h3>MQTT</h3>
+            <p>Не реализовано в v0.8.3. Управление и сохранение настроек недоступны.</p>
+            <div class="module-meta"><span>MQTT</span><b>НЕ РЕАЛИЗОВАНО</b></div>
+          </article>
+          <article class="module-card disabled" aria-disabled="true">
+            <div class="module-head"><span class="module-icon">▣</span><span class="status-badge offline">НЕДОСТУПНО</span></div>
+            <h3>TFT-дисплей</h3>
+            <p>Дисплей включён в прошивке, но API управления яркостью, ориентацией и зеркалом отсутствует.</p>
+            <div class="module-meta"><span>TFT</span><b>НЕТ API УПРАВЛЕНИЯ</b></div>
+          </article>
+        </div>
+      </section>
+
       <section class="page" id="page-system">
         <div class="page-heading">
           <div>
@@ -114,8 +140,8 @@
         <div class="two-col">
           <section class="panel">
             <h3>Устройство</h3>
-            <div class="field"><label>Имя устройства</label><input id="deviceName" value="START-ESP32"></div>
-            <button class="btn primary full" id="saveSettings">Сохранить имя</button>
+            <div class="info-row"><span>Имя устройства</span><b id="deviceName">START-SEED</b></div>
+            <div class="info-row"><span>Сброс настроек</span><b>Недоступно в API v0.8.3</b></div>
             <button class="btn danger full" id="rebootBtn" style="margin-top:12px">↻ Перезагрузить устройство</button>
           </section>
           <section class="panel ota-panel">
