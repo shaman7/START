@@ -61,6 +61,7 @@ void clearBootGuard() {
   if (!bootPrefs.begin("start_boot", false)) return;
   bootPrefs.putUChar("bad", 0);
   bootPrefs.putBool("pending", false);
+  bootPrefs.putBool("recovery", false);
   bootPrefs.end();
   badBootCount = 0;
 }
@@ -73,6 +74,7 @@ void beginBootGuard() {
   }
   bootOkAt = millis() + 60000UL;
   const bool previousPending = bootPrefs.getBool("pending", false);
+  const bool recoveryLatched = bootPrefs.getBool("recovery", false);
   uint8_t failures = bootPrefs.getUChar("bad", 0);
   const esp_reset_reason_t reason = esp_reset_reason();
   const bool crashReset = reason == ESP_RST_PANIC ||
@@ -80,17 +82,19 @@ void beginBootGuard() {
                           reason == ESP_RST_TASK_WDT ||
                           reason == ESP_RST_WDT ||
                           reason == ESP_RST_BROWNOUT;
-  if (previousPending && crashReset) {
+  if (recoveryLatched) {
+    failures = 3;
+  } else if (previousPending && crashReset) {
     if (failures < 3) ++failures;
   } else if (!previousPending || !crashReset) {
     failures = 0;
   }
   badBootCount = failures;
-  recoveryMode = failures >= 3;
+  recoveryMode = recoveryLatched || failures >= 3;
   bootPrefs.putUChar("bad", failures);
   bootPrefs.putBool("pending", true);
+  bootPrefs.putBool("recovery", recoveryMode);
   bootPrefs.end();
-  bootOkAt = millis() + 60000UL;
   Serial.printf("[BOOT] reset=%d crash_count=%u recovery=%s\\n",
                 static_cast<int>(reason), failures, recoveryMode ? "yes" : "no");
 }
@@ -101,6 +105,7 @@ void markBootHealthy() {
   if (!bootPrefs.begin("start_boot", false)) return;
   bootPrefs.putUChar("bad", 0);
   bootPrefs.putBool("pending", false);
+  bootPrefs.putBool("recovery", false);
   bootPrefs.end();
   badBootCount = 0;
   bootMarkedOk = true;
