@@ -7,9 +7,9 @@
 ## Состав ядра
 
 - Wi-Fi STA + Setup AP, хранение до 5 сетей в NVS, восстановление подключения.
-- HTTP Web UI и API с HTTP Basic Authentication.
+- HTTP Web UI и API без авторизации в текущей отладочной версии.
 - Web OTA через загрузку `.bin` в браузере.
-- ArduinoOTA по локальной сети с отдельным паролем.
+- ArduinoOTA по локальной сети без пароля в текущей отладочной версии.
 - Device Info: плата, версия, uptime, heap, сеть и отдельная проверка внешней доступности.
 - Recovery Mode после трёх подряд аварийных перезапусков (watchdog/panic/brownout); необязательные модули в этом режиме не запускаются.
 - Web assets встраиваются в прошивку в gzip-виде.
@@ -22,7 +22,7 @@
 
 - `onBoot` — запуск ядра;
 - `onConnecting` — начало подключения к SSID;
-- `onApStarted` — Setup AP поднята; доступны SSID, пароль и IP;
+- `onApStarted` — Setup AP поднята; доступны SSID, пустой пароль (открытая AP) и IP;
 - `onConnected` — STA подключилась; доступны SSID и IP;
 - `onDisconnected` — потеря STA;
 - `onStateChanged` — любое изменение состояния.
@@ -126,6 +126,7 @@ pio run -e esp32-cyd-ota -t upload --upload-port 192.168.1.50
 
 ## Проверки v0.8.2
 
+- Source review: password/authentication paths removed from debug build.
 - Host compile and behavior test for the event dispatcher (GNU C++11): PASS.
 - GitHub Actions: ручной запуск; матрица C3/CYD/S3. Автоматический запуск и публикация firmware artifacts отключены.
 - PlatformIO build for this revision: NOT RUN in this session.
