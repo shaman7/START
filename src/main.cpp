@@ -71,6 +71,7 @@ void beginBootGuard() {
     Serial.println("[BOOT] WARNING: boot guard storage unavailable");
     return;
   }
+  bootOkAt = millis() + 60000UL;
   const bool previousPending = bootPrefs.getBool("pending", false);
   uint8_t failures = bootPrefs.getUChar("bad", 0);
   const esp_reset_reason_t reason = esp_reset_reason();
@@ -833,7 +834,7 @@ void loop() {
     WiFi.softAPdisconnect(true); if(dnsActive){dnsServer.stop();dnsActive=false;}
     WiFi.mode(WIFI_STA); apMode=false; Serial.println("[NET] Setup AP stopped after provisioning confirmation window");
   }
-  if (apMode && savedWifiCount > 0 && !wifiScanActive &&
+  if (!recoveryMode && apMode && savedWifiCount > 0 && !wifiScanActive &&
       (now - lastApRetryAt) >= START_WIFI_RETRY_MS) {
     lastApRetryAt = now;
     startWifiScan(true);
