@@ -125,9 +125,9 @@ void beginTaskWatchdog() {
     taskWatchdogReady = (addResult == ESP_OK || addResult == ESP_ERR_INVALID_STATE);
   }
 #if ESP_IDF_VERSION_MAJOR >= 5
-  Serial.printf("[WDT] task watchdog %s (30 s)\\n", taskWatchdogReady ? "active" : "unavailable");
+  Serial.printf("[WDT] task watchdog %s (30 s)\n", taskWatchdogReady ? "active" : "unavailable");
 #else
-  Serial.printf("[WDT] task watchdog %s (%s)\\n", taskWatchdogReady ? "active" : "unavailable",
+  Serial.printf("[WDT] task watchdog %s (%s)\n", taskWatchdogReady ? "active" : "unavailable",
                 taskWatchdogUsingExistingConfig ? "SDK-configured timeout" : "30 s");
 #endif
 }
@@ -824,7 +824,7 @@ void loop() {
       startAccessPoint(); WiFi.disconnect(false,false); WiFi.mode(WIFI_AP_STA);
       StartEvents::emitConnecting(candidateWifiSsid.c_str(),true);
       WiFi.begin(candidateWifiSsid.c_str(),candidateWifiPassword.c_str()); wifiConnectStartedAt=now; wasWifiConnected=false;
-      Serial.printf("[NET] Testing new Wi-Fi credentials: %s\\n",candidateWifiSsid.c_str());
+      Serial.printf("[NET] Testing new Wi-Fi credentials: %s\n",candidateWifiSsid.c_str());
     }
   }
   if(dnsActive) dnsServer.processNextRequest();
