@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <string.h>
 #include <WiFi.h>
 #include <ArduinoOTA.h>
 #include <Preferences.h>
