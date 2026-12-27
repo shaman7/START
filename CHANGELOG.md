@@ -1,8 +1,21 @@
 # CHANGELOG
 
-## Unreleased
-- CI build matrix temporarily limited to `esp32-cyd` while CYD display orientation is being validated; C3/S3 builds are paused.
-- CI-generated test firmware web UI credentials set to `admin` / `admin` as requested (change before exposing the device beyond a trusted local network).
+## 0.8.0 — 2026-12-27
+- Added a task watchdog and persistent crash-loop guard (30 seconds on ESP-IDF 5.x; the CYD ESP-IDF 4.x profile retains its SDK-configured timeout). Three consecutive watchdog/panic/brownout resets latch Recovery Mode across power cycles; normal feature modules and STA startup are skipped, while the CYD recovery-safe display hook can still show the AP QR/password. The latch clears only after Web OTA succeeds or the user explicitly retries normal boot.
+- Added authenticated Recovery page with Web OTA and an explicit retry-normal-boot action. A normal boot is marked healthy after 60 seconds; successful Web OTA clears the previous crash counter.
+- Wi-Fi credentials are tested before being committed to NVS; failed attempts retain the previous saved networks.
+- Corrected Web UI feedback so it reports provisioning as a test until the new network has actually connected.
+- GitHub Actions builds are manual-only; removed all firmware bundle/artifact upload steps. CI uses temporary strong credentials and checks C3, CYD and S3 profiles when manually dispatched.
+- Hardened Setup AP isolation: unauthenticated provisioning routes accept only requests addressed to the AP local IP from a client in the AP subnet; requests arriving through STA/LAN are rejected during AP+STA operation. Example secrets are rejected at compile time; AP password derivation fails closed instead of falling back to the shared seed.
+- Local source ZIP creation excludes local secrets and firmware binary/debug outputs.
+
+## 0.7.0 — 2026-12-27
+- Wi-Fi provisioning now tests candidate credentials before committing them to NVS; failed attempts retain previous saved networks and restore the previous connection.
+- Added password-protected Setup AP portal with captive DNS redirect, network scan and mobile-first credential form; setup routes are available only while Setup AP is active.
+- Setup AP password is derived per board from the local secret seed and ESP32 MAC; shown on CYD/QR and Serial, never exposed by Web API.
+- Added separate internet reachability status using a periodic outbound TCP probe; Wi-Fi association and internet access are reported independently.
+- Setup AP remains available briefly after successful provisioning so the phone can receive the final connection status.
+- The initial CI workflow temporarily built only CYD and generated a USB flash artifact; this was superseded in 0.8.0 by manual-only builds without uploaded firmware artifacts.
 - CYD TFT backend switched from LovyanGFX to the known-good TFT_eSPI profile from BMS-CYD: ILI9341_2, 320x240, pins 13/14/15/2, 27 MHz.
 - TFT_eSPI setup is defined by CYD-only build flags matching BMS-CYD; CYD pins, ILI9341_2, 320x240, fonts and SPI clocks are isolated from C3/S3. CYD uses espressif32@6.6.0 / Arduino-ESP32 2.x for TFT_eSPI 2.5.x compatibility.
 - CYD touch input uses the BMS-CYD calibrated XPT2046 bit-bang protocol on GPIO 25/32/39/33/36.

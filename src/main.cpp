@@ -1,6 +1,12 @@
 #include <Arduino.h>
+#include <esp_system.h>
+#include <esp_task_wdt.h>
+#include <esp_idf_version.h>
 #include <string.h>
 #include <WiFi.h>
+#include <WiFiClient.h>
+#include <DNSServer.h>
+#include <mbedtls/md.h>
 #include <ArduinoOTA.h>
 #include <Preferences.h>
 #include <AsyncTCP.h>
@@ -13,6 +19,16 @@
 
 AsyncWebServer server(START_HTTP_PORT);
 Preferences prefs;
+DNSServer dnsServer;
+bool dnsActive=false;
+String setupApPassword;
+bool candidateWifiActive=false;
+String candidateWifiSsid,candidateWifiPassword;
+unsigned long candidateWifiStartedAt=0;
+unsigned long candidateWifiSuccessAt=0;
+bool lastCandidateFailed=false,lastCandidateSucceeded=false;
+bool internetChecked=false,internetConnected=false;
+unsigned long lastInternetProbeAt=0;
 unsigned long lastWifiAttempt = 0;
 unsigned long wifiConnectStartedAt = 0;
 unsigned long rebootAt = 0;
@@ -20,6 +36,12 @@ unsigned long lastApRetryAt = 0;
 bool apMode = false;
 bool wasWifiConnected = false;
 bool arduinoOtaStarted = false;
+bool recoveryMode = false;
+bool bootMarkedOk = false;
+bool taskWatchdogReady = false;
+bool taskWatchdogUsingExistingConfig = false;
+uint8_t badBootCount = 0;
+unsigned long bootOkAt = 0;
 bool pendingWifiReconnect = false;
 volatile bool wifiServiceRequestPending = false;
 volatile bool wifiServiceClearPending = false;
@@ -37,25 +59,128 @@ struct SavedWifi {
 };
 
 constexpr size_t kMaxSavedWifi = 5;
+
+void clearBootGuard() {
+  Preferences bootPrefs;
+  if (!bootPrefs.begin("start_boot", false)) return;
+  bootPrefs.putUChar("bad", 0);
+  bootPrefs.putBool("pending", false);
+  bootPrefs.putBool("recovery", false);
+  bootPrefs.end();
+  badBootCount = 0;
+}
+
+void beginBootGuard() {
+  Preferences bootPrefs;
+  if (!bootPrefs.begin("start_boot", false)) {
+    Serial.println("[BOOT] WARNING: boot guard storage unavailable");
+    return;
+  }
+  bootOkAt = millis() + 60000UL;
+  const bool previousPending = bootPrefs.getBool("pending", false);
+  const bool recoveryLatched = bootPrefs.getBool("recovery", false);
+  uint8_t failures = bootPrefs.getUChar("bad", 0);
+  const esp_reset_reason_t reason = esp_reset_reason();
+  const bool crashReset = reason == ESP_RST_PANIC ||
+                          reason == ESP_RST_INT_WDT ||
+                          reason == ESP_RST_TASK_WDT ||
+                          reason == ESP_RST_WDT ||
+                          reason == ESP_RST_BROWNOUT;
+  if (recoveryLatched) {
+    failures = 3;
+  } else if (previousPending && crashReset) {
+    if (failures < 3) ++failures;
+  } else if (!previousPending || !crashReset) {
+    failures = 0;
+  }
+  badBootCount = failures;
+  recoveryMode = recoveryLatched || failures >= 3;
+  bootPrefs.putUChar("bad", failures);
+  bootPrefs.putBool("pending", true);
+  bootPrefs.putBool("recovery", recoveryMode);
+  bootPrefs.end();
+  Serial.printf("[BOOT] reset=%d crash_count=%u recovery=%s\n",
+                static_cast<int>(reason), failures, recoveryMode ? "yes" : "no");
+}
+
+
+void beginTaskWatchdog() {
+#if ESP_IDF_VERSION_MAJOR >= 5
+  esp_task_wdt_config_t config{};
+  config.timeout_ms = 30000;
+  config.idle_core_mask = (1U << portNUM_PROCESSORS) - 1U;
+  config.trigger_panic = true;
+  esp_err_t result = esp_task_wdt_init(&config);
+  if (result == ESP_ERR_INVALID_STATE) result = esp_task_wdt_reconfigure(&config);
+#else
+  esp_err_t result = esp_task_wdt_init(30, true);
+  if (result == ESP_ERR_INVALID_STATE) {
+    // ESP-IDF 4.x has no runtime reconfigure API; retain the SDK timeout.
+    taskWatchdogUsingExistingConfig = true;
+    result = ESP_OK;
+  }
+#endif
+  if (result == ESP_OK) {
+    const esp_err_t addResult = esp_task_wdt_add(NULL);
+    taskWatchdogReady = (addResult == ESP_OK || addResult == ESP_ERR_INVALID_STATE);
+  }
+#if ESP_IDF_VERSION_MAJOR >= 5
+  Serial.printf("[WDT] task watchdog %s (30 s)\n", taskWatchdogReady ? "active" : "unavailable");
+#else
+  Serial.printf("[WDT] task watchdog %s (%s)\n", taskWatchdogReady ? "active" : "unavailable",
+                taskWatchdogUsingExistingConfig ? "SDK-configured timeout" : "30 s");
+#endif
+}
+
+void feedTaskWatchdog() {
+  if (taskWatchdogReady) esp_task_wdt_reset();
+}
+
+void markBootHealthy() {
+  if (bootMarkedOk || recoveryMode) return;
+  Preferences bootPrefs;
+  if (!bootPrefs.begin("start_boot", false)) return;
+  bootPrefs.putUChar("bad", 0);
+  bootPrefs.putBool("pending", false);
+  bootPrefs.putBool("recovery", false);
+  bootPrefs.end();
+  badBootCount = 0;
+  bootMarkedOk = true;
+  Serial.println("[BOOT] Stable boot confirmed");
+}
 SavedWifi savedWifi[kMaxSavedWifi];
 size_t savedWifiCount = 0;
 String deviceName = START_DEVICE_NAME;
 String wifiSsid = START_WIFI_SSID;
 String wifiPassword = START_WIFI_PASSWORD;
 
+String makeDeviceApPassword() {
+  uint8_t mac[6]={}; WiFi.macAddress(mac);
+  char input[96]; snprintf(input,sizeof(input),"%s:%02X%02X%02X%02X%02X%02X",START_AP_PASSWORD,mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);
+  uint8_t digest[32]={}; const mbedtls_md_info_t* md=mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  if (!md || mbedtls_md(md, reinterpret_cast<const unsigned char*>(input), strlen(input), digest) != 0) {
+    Serial.println("[NET] ERROR: Setup AP password derivation failed");
+    return String();
+  }
+  static const char hex[]="0123456789ABCDEF"; char out[21]={};
+  for(size_t i=0;i<10;i++){out[i*2]=hex[digest[i]>>4];out[i*2+1]=hex[digest[i]&0x0F];}
+  return String(out);
+}
+
 // Browser Builder may generate this function to register enabled modules.
 // Core stays independent from concrete module names and implementations.
 extern void startRegisterModules() __attribute__((weak));
+extern void startRegisterRecoveryModules() __attribute__((weak));
 
 // Узкий thread-safe вход для модулей: запросы применяются в основном loop().
 bool startWifiSaveAndConnect(const char* ssid, const char* password) {
-  if (!ssid || !password) return false;
+  if (recoveryMode || !ssid || !password) return false;
   const size_t ssidLen = strnlen(ssid, 33);
   const size_t passLen = strnlen(password, 64);
   if (ssidLen == 0 || ssidLen > 32 || passLen > 63 ||
       (passLen > 0 && passLen < 8)) return false;
   portENTER_CRITICAL(&wifiServiceMux);
-  if (wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
+  if (candidateWifiActive || wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
     portEXIT_CRITICAL(&wifiServiceMux);
     return false;
   }
@@ -68,7 +193,7 @@ bool startWifiSaveAndConnect(const char* ssid, const char* password) {
 
 bool startWifiStartAp() {
   portENTER_CRITICAL(&wifiServiceMux);
-  if (wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
+  if (candidateWifiActive || wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
     portEXIT_CRITICAL(&wifiServiceMux);
     return false;
   }
@@ -79,7 +204,7 @@ bool startWifiStartAp() {
 
 bool startWifiClearAndStartAp() {
   portENTER_CRITICAL(&wifiServiceMux);
-  if (wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
+  if (candidateWifiActive || wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
     portEXIT_CRITICAL(&wifiServiceMux);
     return false;
   }
@@ -198,7 +323,14 @@ String statusJson() {
   doc["uptime_ms"] = millis();
   doc["heap_free"] = ESP.getFreeHeap();
   doc["wifi_connected"] = WiFi.status() == WL_CONNECTED;
-  doc["wifi_mode"] = apMode ? "AP" : "STA";
+  doc["recovery_mode"] = recoveryMode;
+  doc["boot_failures"] = badBootCount;
+  doc["wifi_mode"] = apMode ? (WiFi.status() == WL_CONNECTED ? "AP+STA" : "SETUP_AP") : "STA";
+  doc["setup_mode"] = apMode;
+  doc["internet_checked"] = internetChecked;
+  doc["internet_connected"] = internetConnected;
+  doc["internet_state"] = !internetChecked ? "unknown" : (internetConnected ? "online" : "local_only");
+  doc["wifi_candidate_state"] = candidateWifiActive ? "connecting" : (lastCandidateFailed ? "failed" : (lastCandidateSucceeded ? "connected" : "idle"));
   doc["ssid"] = apMode ? START_AP_SSID : WiFi.SSID();
   doc["ip"] = ipAddress();
   doc["rssi"] = (!apMode && WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0;
@@ -234,21 +366,29 @@ void beginArduinoOta() {
 
 void startAccessPoint() {
   // Setup AP всегда работает в AP+STA: сканирование не отключает точку доступа.
+  if (setupApPassword.length() == 0) setupApPassword = makeDeviceApPassword();
+  if (setupApPassword.length() < 8) {
+    apMode = false;
+    Serial.println("[NET] ERROR: refusing to start Setup AP without a derived WPA2 password");
+    return;
+  }
   WiFi.mode(WIFI_AP_STA);
-  const bool apStarted = WiFi.softAP(START_AP_SSID, START_AP_PASSWORD);
+  const bool apStarted = WiFi.softAP(START_AP_SSID, setupApPassword.c_str());
   apMode = apStarted;
   lastApRetryAt = millis();
   wifiConnectStartedAt = lastApRetryAt;
 
   if (apStarted) {
     const String apIp = WiFi.softAPIP().toString();
-    StartEvents::emitApStarted(START_AP_SSID, START_AP_PASSWORD, apIp.c_str());
+    StartEvents::emitApStarted(START_AP_SSID, setupApPassword.c_str(), apIp.c_str());
+    Serial.printf("[NET] Setup AP password: %s\n", setupApPassword.c_str());
+    if(!dnsActive) dnsActive=dnsServer.start(53,"*",WiFi.softAPIP());
     Serial.printf("[NET] Setup AP: %s at %s\n", START_AP_SSID, apIp.c_str());
   } else {
     Serial.println("[NET] ERROR: Setup AP failed");
   }
 
-  if (savedWifiCount > 0 && wifiSsid.length() > 0) {
+  if (!recoveryMode && savedWifiCount > 0 && wifiSsid.length() > 0 && !candidateWifiActive) {
     WiFi.setAutoReconnect(true);
     StartEvents::emitConnecting(wifiSsid.c_str(), apMode);
     WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
@@ -282,7 +422,7 @@ void startWifiScan(bool forConnection) {
 }
 
 void connectWiFi() {
-  if (savedWifiCount == 0) { startAccessPoint(); return; }
+  if (recoveryMode || savedWifiCount == 0) { startAccessPoint(); return; }
   if (savedWifiCount > 1) { startWifiScan(true); return; }
   beginWifiConnection(0);
 }
@@ -303,8 +443,118 @@ void sendGzipAsset(AsyncWebServerRequest* request, const char* contentType,
   request->send(res);
 }
 
+
+static const char kRecoveryPage[] PROGMEM = R"RECOVERY(
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>START Recovery</title><style>
+*{box-sizing:border-box}body{margin:0;padding:22px;background:#0b111a;color:#edf4ff;font:16px system-ui}main{max-width:520px;margin:7vh auto;padding:24px;border:1px solid #624b36;border-radius:18px;background:#151f2d}h1{margin-top:0}p{color:#bdc9d8;line-height:1.5}input,button{width:100%;padding:13px;margin-top:12px;border-radius:10px;border:1px solid #35485f;background:#0d1622;color:#fff;font:inherit}button{background:#38bdf8;color:#07111b;border:0;font-weight:700}button.secondary{background:#344256;color:#fff}#status{margin-top:16px;white-space:pre-wrap}
+</style><main><h1>START / Recovery Mode</h1>
+<p>Обнаружена серия аварийных перезапусков. Обычные модули временно отключены. Можно загрузить исправленную прошивку или попробовать обычный запуск.</p>
+<form id="ota" action="/api/ota" method="post" enctype="multipart/form-data"><input type="file" name="firmware" accept=".bin" required><button type="submit">Загрузить прошивку</button></form>
+<form action="/api/recovery/retry" method="post"><button class="secondary" type="submit">Сбросить счётчик и попробовать обычный запуск</button></form>
+<div id="status">Устройство ожидает действия.</div>
+<script>
+document.getElementById('ota').addEventListener('submit',e=>{const f=e.target.querySelector('input[type=file]');if(!f.files.length){e.preventDefault();return}document.getElementById('status').textContent='Загрузка прошивки… Не отключайте питание.'});
+</script></main></html>)RECOVERY";
+
+static const char kSetupPage[] PROGMEM = R"STARTPAGE(
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>START Wi-Fi Setup</title><style>
+*{box-sizing:border-box}body{margin:0;padding:22px;background:#0b111a;color:#edf4ff;font:16px system-ui}main{max-width:500px;margin:7vh auto;padding:24px;border:1px solid #2b3a4d;border-radius:18px;background:#151f2d}h1{margin:0 0 8px;font-size:25px}p{color:#adbbcc;line-height:1.5}label{display:block;margin:16px 0 6px;color:#c3d0df}input,button,select{width:100%;padding:13px;border-radius:10px;border:1px solid #35485f;background:#0d1622;color:#fff;font:inherit}button{margin-top:12px;background:#38bdf8;color:#07111b;border:0;font-weight:700}#status{margin-top:18px;color:#c4d3e5;white-space:pre-wrap}
+</style><main><h1>START / Настройка Wi-Fi</h1>
+<p>Новые данные сохранятся только после успешного подключения. При ошибке прежние настройки останутся.</p>
+<button id="scan">Найти сети Wi-Fi</button><label>SSID</label><input id="ssid" maxlength="32" autocomplete="off" placeholder="Имя сети">
+<label>Пароль Wi-Fi</label><input id="pass" type="password" maxlength="63" autocomplete="new-password" placeholder="Пароль сети">
+<button id="connect">Проверить и подключить</button><div id="status">Ожидание настройки…</div>
+<script>
+const $=id=>document.getElementById(id),status=$('status');
+$('scan').onclick=async()=>{status.textContent='Сканирование…';try{let a=null;for(let i=0;i<18;i++){let r=await fetch('/api/setup/scan');if(r.status===202){await new Promise(x=>setTimeout(x,500));continue}if(!r.ok)throw Error(r.status);a=await r.json();if(Array.isArray(a))break;await new Promise(x=>setTimeout(x,500))}if(!Array.isArray(a))throw Error('timeout');let old=$('networks');if(old)old.remove();let sel=document.createElement('select');sel.id='networks';sel.innerHTML='<option value="">Выберите сеть</option>'+a.map(n=>'<option>'+String(n.ssid).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</option>').join('');$('ssid').before(sel);sel.onchange=()=>{$('ssid').value=sel.value};status.textContent='Найдено сетей: '+a.length}catch(e){status.textContent='Ошибка сканирования: '+e.message}};
+$('connect').onclick=async()=>{let ssid=$('ssid').value.trim(),password=$('pass').value;if(!ssid)return status.textContent='Введите SSID';try{let r=await fetch('/api/setup/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid,password})}),d=await r.json();if(!r.ok)throw Error(d.error||r.status);status.textContent='Проверяю подключение…';for(let i=0;i<35;i++){await new Promise(x=>setTimeout(x,1000));let q=await(await fetch('/api/setup/status')).json();if(q.candidate_state==='connected'){status.textContent='Подключено. Настройки сохранены; точка настройки отключается.';return}if(q.candidate_state==='failed'){status.textContent='Не удалось подключиться. Старые настройки сохранены. Проверьте пароль.';return}}status.textContent='Проверка ещё продолжается.'}catch(e){status.textContent='Ошибка: '+e.message}};
+</script></main></html>)STARTPAGE";
+
+bool isSetupApClient(AsyncWebServerRequest* request) {
+  if (!request || !request->client() || !apMode) return false;
+  const IPAddress remoteIp = request->client()->remoteIP();
+  const IPAddress localIp = request->client()->localIP();
+  const IPAddress apIp = WiFi.softAPIP();
+  const IPAddress subnet = WiFi.softAPSubnetMask();
+  if (apIp == IPAddress(0, 0, 0, 0) || remoteIp == IPAddress(0, 0, 0, 0) ||
+      localIp != apIp) return false;
+  for (uint8_t i = 0; i < 4; ++i) {
+    if ((remoteIp[i] & subnet[i]) != (apIp[i] & subnet[i])) return false;
+  }
+  return true;
+}
+
 void setupRoutes() {
+  server.on("/recovery", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!recoveryMode) { request->redirect("/"); return; }
+    if (!requireAuth(request)) return;
+    request->send_P(200, "text/html; charset=utf-8", kRecoveryPage);
+  });
+  server.on("/api/recovery/retry", HTTP_POST, [](AsyncWebServerRequest* request) {
+    if (!recoveryMode) { request->send(404); return; }
+    if (!requireAuth(request)) return;
+    clearBootGuard();
+    request->send(202, "application/json", R"({"accepted":true,"message":"normal boot retry scheduled"})");
+    scheduleReboot(300);
+  });
+  server.on("/setup", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!isSetupApClient(request)) { request->send(403, "text/plain", "Setup AP only"); return; }
+    if (recoveryMode) { request->redirect("/recovery"); return; }
+    request->send_P(200, "text/html; charset=utf-8", kSetupPage);
+  });
+  server.on("/api/setup/status", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!isSetupApClient(request)) { request->send(403, "application/json", R"({"error":"setup_ap_only"})"); return; }
+    JsonDocument d;
+    d["candidate_state"] = candidateWifiActive ? "connecting" :
+        (lastCandidateFailed ? "failed" : (lastCandidateSucceeded ? "connected" : "idle"));
+    String out; serializeJson(d, out); request->send(200, "application/json", out);
+  });
+  server.on("/api/setup/scan", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!isSetupApClient(request)) { request->send(403, "application/json", R"({"error":"setup_ap_only"})"); return; }
+    if (recoveryMode) { request->send(403, "application/json", R"([])"); return; }
+    if (wifiScanActive || pendingWifiScan) {
+      request->send(202, "application/json", R"({"scanning":true})"); return;
+    }
+    if (lastScanJson.length()) {
+      String out = lastScanJson; lastScanJson = "";
+      request->send(200, "application/json", out); return;
+    }
+    pendingWifiScan = true;
+    request->send(202, "application/json", R"({"scanning":true})");
+  });
+  server.on("/api/setup/connect", HTTP_POST,
+    [](AsyncWebServerRequest* request) {
+      if (!isSetupApClient(request)) { request->send(403, "application/json", R"({"error":"setup_ap_only"})"); return; }
+      if (request->contentLength() == 0) {
+        request->send(400, "application/json", R"({"error":"missing_body"})");
+      }
+    }, nullptr,
+    [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
+      if (!isSetupApClient(request) || recoveryMode) {
+        request->send(403, "application/json", R"({"error":"setup_ap_only"})"); return;
+      }
+      if (index != 0 || len != total || total > 512) return;
+      JsonDocument d;
+      if (deserializeJson(d, data, len)) {
+        request->send(400, "application/json", R"({"error":"invalid_json"})"); return;
+      }
+      String ssid = d["ssid"] | "";
+      String pass = d["password"] | "";
+      ssid.trim();
+      if (!ssid.length() || ssid.length() > 32 || pass.length() > 63 ||
+          (pass.length() > 0 && pass.length() < 8)) {
+        request->send(400, "application/json", R"({"error":"invalid_credentials"})"); return;
+      }
+      if (!startWifiSaveAndConnect(ssid.c_str(), pass.c_str())) {
+        request->send(409, "application/json", R"({"error":"busy"})"); return;
+      }
+      request->send(202, "application/json", R"({"ok":true})");
+    });
   server.on("/", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (recoveryMode) { request->redirect("/recovery"); return; }
+    if(apMode){request->redirect("/setup");return;}
     if (!requireAuth(request)) return;
     sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
   });
@@ -338,7 +588,9 @@ void setupRoutes() {
   server.on("/api/wifi/delete", HTTP_POST,
     [](AsyncWebServerRequest* request) {
       if (!requireAuth(request)) return;
+      if (request->contentLength() == 0) {
       request->send(400, "application/json", "{\"error\":\"missing_body\"}");
+      }
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
@@ -379,7 +631,9 @@ void setupRoutes() {
   server.on("/api/wifi", HTTP_POST,
     [](AsyncWebServerRequest* request) {
       if (!requireAuth(request)) return;
+      if (request->contentLength() == 0) {
       request->send(400, "application/json", "{\"error\":\"missing_body\"}");
+      }
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
@@ -397,15 +651,21 @@ void setupRoutes() {
         request->send(400, "application/json", "{\"error\":\"invalid_ssid\"}");
         return;
       }
-      upsertSavedWifi(nextSsid, nextPass);
-      pendingWifiReconnect = true;
+      if (nextPass.length() > 63 || (nextPass.length() > 0 && nextPass.length() < 8)) {
+        request->send(400, "application/json", R"({"error":"invalid_password"})");
+        return;
+      }
+      if (!startWifiSaveAndConnect(nextSsid.c_str(), nextPass.c_str())) {
+        request->send(409, "application/json", R"({"error":"busy"})");
+        return;
+      }
       JsonDocument resp;
       resp["ok"] = true;
-      resp["ssid"] = wifiSsid;
-      resp["message"] = "Saved; connecting";
+      resp["ssid"] = nextSsid;
+      resp["message"] = "Testing connection; credentials will be saved after success";
       String out;
       serializeJson(resp, out);
-      request->send(200, "application/json", out);
+      request->send(202, "application/json", out);
     }
   );
 
@@ -428,7 +688,9 @@ void setupRoutes() {
   server.on("/api/config", HTTP_POST,
     [](AsyncWebServerRequest* request) {
       if (!requireAuth(request)) return;
+      if (request->contentLength() == 0) {
       request->send(400, "application/json", "{\"error\":\"missing_body\"}");
+      }
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
@@ -469,7 +731,7 @@ void setupRoutes() {
       request->send(ok ? 200 : 500, "application/json",
         ok ? "{\"ok\":true,\"message\":\"Update complete; rebooting\"}"
            : "{\"ok\":false,\"message\":\"Update failed\"}");
-      if (ok) scheduleReboot(300);
+      if (ok) { clearBootGuard(); scheduleReboot(300); }
     },
     [](AsyncWebServerRequest* request, String, size_t index, uint8_t* data, size_t len, bool final) {
       if (!requireAuth(request)) return;
@@ -482,6 +744,10 @@ void setupRoutes() {
   );
 
   server.onNotFound([](AsyncWebServerRequest* request) {
+    if (isSetupApClient(request) && request->method() == HTTP_GET) {
+      request->redirect(recoveryMode ? "http://192.168.4.1/recovery" : "http://192.168.4.1/setup");
+      return;
+    }
     if (!requireAuth(request)) return;
     if (request->method() == HTTP_GET) {
       sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
@@ -495,14 +761,21 @@ void setup() {
   Serial.begin(115200);
   delay(150);
   Serial.println("\n[START] Universal ESP starter boot");
-  if (startRegisterModules) startRegisterModules();
+  beginBootGuard();
+  beginTaskWatchdog();
+  if (recoveryMode) {
+    if (startRegisterRecoveryModules) startRegisterRecoveryModules();
+  } else if (startRegisterModules) {
+    startRegisterModules();
+  }
   StartEvents::emitBoot();
 
   prefs.begin("start", false);
   String savedName = prefs.getString("device", "");
   if (savedName.length() > 0) deviceName = savedName;
   loadSavedWifi();
-  connectWiFi();
+  if (recoveryMode) startAccessPoint();
+  else connectWiFi();
 
   setupRoutes();
   server.begin();
@@ -511,6 +784,7 @@ void setup() {
 
 void loop() {
   const unsigned long now = millis();
+  if (!recoveryMode && !bootMarkedOk && static_cast<long>(now - bootOkAt) >= 0) markBootHealthy();
   bool applyWifiRequest = false;
   bool clearWifiRequest = false;
   bool startApRequest = false;
@@ -544,17 +818,18 @@ void loop() {
     arduinoOtaStarted = false;
     startAccessPoint();
   } else if (startApRequest) {
-    WiFi.mode(WIFI_AP_STA);
-    apMode = WiFi.softAP(START_AP_SSID, START_AP_PASSWORD);
-    lastApRetryAt = millis();
-    if (apMode) {
-      const String apIp = WiFi.softAPIP().toString();
-      StartEvents::emitApStarted(START_AP_SSID, START_AP_PASSWORD, apIp.c_str());
-    }
+    startAccessPoint();
   } else if (applyWifiRequest) {
-    upsertSavedWifi(String(requestedSsid), String(requestedPassword));
-    pendingWifiReconnect = true;
+    if(!candidateWifiActive){
+      candidateWifiSsid=String(requestedSsid); candidateWifiPassword=String(requestedPassword);
+      candidateWifiActive=true; lastCandidateFailed=false; lastCandidateSucceeded=false; candidateWifiStartedAt=now;
+      startAccessPoint(); WiFi.disconnect(false,false); WiFi.mode(WIFI_AP_STA);
+      StartEvents::emitConnecting(candidateWifiSsid.c_str(),true);
+      WiFi.begin(candidateWifiSsid.c_str(),candidateWifiPassword.c_str()); wifiConnectStartedAt=now; wasWifiConnected=false;
+      Serial.printf("[NET] Testing new Wi-Fi credentials: %s\n",candidateWifiSsid.c_str());
+    }
   }
+  if(dnsActive) dnsServer.processNextRequest();
   if (rebootAt != 0 && (long)(now - rebootAt) >= 0) {
     ESP.restart();
   }
@@ -611,9 +886,14 @@ void loop() {
     }
   }
   const bool connectedNow = (WiFi.status() == WL_CONNECTED);
+  if(connectedNow && candidateWifiActive){
+    upsertSavedWifi(candidateWifiSsid,candidateWifiPassword); candidateWifiActive=false; candidateWifiPassword=""; lastCandidateSucceeded=true; candidateWifiSuccessAt=now;
+    Serial.println("[NET] New Wi-Fi credentials verified and saved");
+  }
   if (connectedNow && !wasWifiConnected) {
-    if (apMode) {
+    if (apMode && !lastCandidateSucceeded && !lastCandidateFailed) {
       WiFi.softAPdisconnect(true);
+      if(dnsActive){dnsServer.stop();dnsActive=false;}
       WiFi.mode(WIFI_STA);
       apMode = false;
       Serial.println("[NET] STA connected; setup AP stopped");
@@ -626,15 +906,30 @@ void loop() {
     wasWifiConnected = false;
     StartEvents::emitDisconnected(wifiSsid.c_str());
   }
+  if(candidateWifiActive && now-candidateWifiStartedAt>=25000UL){
+    candidateWifiActive=false; candidateWifiPassword=""; lastCandidateFailed=true;
+    Serial.println("[NET] Candidate credentials failed; previous credentials retained");
+    WiFi.disconnect(false,false);
+    WiFi.mode(WIFI_AP_STA);
+    if(savedWifiCount>0){wifiSsid=savedWifi[0].ssid;wifiPassword=savedWifi[0].pass;StartEvents::emitConnecting(wifiSsid.c_str(),true);WiFi.begin(wifiSsid.c_str(),wifiPassword.c_str());wifiConnectStartedAt=now;lastApRetryAt=now;}
+  }
   if (!apMode && WiFi.status() != WL_CONNECTED &&
       (now - wifiConnectStartedAt) >= 30000UL) {
     startAccessPoint();
   }
-  if (apMode && savedWifiCount > 0 && !wifiScanActive &&
+  if(apMode && lastCandidateSucceeded && now-candidateWifiSuccessAt>=5000UL){
+    WiFi.softAPdisconnect(true); if(dnsActive){dnsServer.stop();dnsActive=false;}
+    WiFi.mode(WIFI_STA); apMode=false; Serial.println("[NET] Setup AP stopped after provisioning confirmation window");
+  }
+  if (!recoveryMode && apMode && savedWifiCount > 0 && !wifiScanActive &&
       (now - lastApRetryAt) >= START_WIFI_RETRY_MS) {
     lastApRetryAt = now;
     startWifiScan(true);
   }
+  if(WiFi.status()==WL_CONNECTED && (!internetChecked || now-lastInternetProbeAt>=60000UL)){
+    lastInternetProbeAt=now; internetChecked=true; WiFiClient probe; probe.setTimeout(1200);
+    internetConnected=probe.connect("1.1.1.1",80,1200); probe.stop();
+  } else if(WiFi.status()!=WL_CONNECTED){internetConnected=false;internetChecked=false;}
   if (!apMode && WiFi.status() != WL_CONNECTED &&
       now - lastWifiAttempt >= START_WIFI_RETRY_MS) {
     lastWifiAttempt = now;
@@ -642,4 +937,5 @@ void loop() {
     WiFi.reconnect();
   }
   delay(5);
+  feedTaskWatchdog();
 }

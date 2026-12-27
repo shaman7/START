@@ -1,25 +1,17 @@
 name: START firmware builds
 
 on:
-  push:
-    branches:
-      - main
-      - feature/**
-  pull_request:
-    branches:
-      - main
-      - feature/**
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      START_ARDUINO_OTA_PASSWORD: ci-only-ota-password
+      START_ARDUINO_OTA_PASSWORD: ci-only-ota-password-32-characters
     strategy:
       fail-fast: false
       matrix:
-        environment: [esp32-cyd]
+        environment: [esp32-c3, esp32-cyd, esp32-s3]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -38,16 +30,16 @@ jobs:
       - name: Check browser JavaScript
         run: node --check data/app.js
 
-      - name: Create CI-only credentials
+      - name: Create temporary CI credentials
+        shell: bash
         run: |
           cat > include/project_secrets.h <<'EOF'
           #pragma once
           #define START_SECRETS_CONFIGURED 1
-          #define START_ALLOW_WEAK_TEST_CREDENTIALS 1
-          #define START_AP_PASSWORD "ci-only-ap-password"
-          #define START_AUTH_USER "admin"
-          #define START_AUTH_PASSWORD "admin"
-          #define START_ARDUINO_OTA_PASSWORD "ci-only-ota-password"
+          #define START_AP_PASSWORD "ci-only-ap-seed-32-characters-long"
+          #define START_AUTH_USER "ci-builder"
+          #define START_AUTH_PASSWORD "ci-only-web-password-32-characters"
+          #define START_ARDUINO_OTA_PASSWORD "ci-only-ota-password-32-characters"
           EOF
 
       - name: Build ${{ matrix.environment }}
@@ -56,38 +48,3 @@ jobs:
       - name: Check CYD OTA slot size
         if: matrix.environment == 'esp32-cyd'
         run: python check_firmware_size.py .pio/build/esp32-cyd/firmware.bin
-
-      - name: Prepare CYD USB flash bundle
-        if: matrix.environment == 'esp32-cyd'
-        shell: bash
-        run: |
-          set -euo pipefail
-          build_dir=".pio/build/esp32-cyd"
-          bundle_dir="artifacts/START-v0.6.0-CYD"
-          mkdir -p "$bundle_dir"
-          cp "$build_dir/bootloader.bin" "$bundle_dir/"
-          cp "$build_dir/partitions.bin" "$bundle_dir/"
-          cp "$build_dir/firmware.bin" "$bundle_dir/"
-          boot_app0="$(find "$HOME/.platformio/packages" -path '*/tools/partitions/boot_app0.bin' -print -quit)"
-          test -n "$boot_app0"
-          cp "$boot_app0" "$bundle_dir/boot_app0.bin"
-          cat > "$bundle_dir/FLASH-INFO.txt" <<EOF
-          START firmware v0.6.0 — ESP32-2432S028 CYD
-          Commit: ${GITHUB_SHA}
-          Environment: esp32-cyd
-          Flash layout (4 MB):
-            0x1000  bootloader.bin
-            0x8000  partitions.bin
-            0xE000  boot_app0.bin
-            0x10000 firmware.bin
-          This bundle is built by GitHub Actions from the commit above.
-          EOF
-
-      - name: Upload CYD USB flash bundle
-        if: matrix.environment == 'esp32-cyd'
-        uses: actions/upload-artifact@v4
-        with:
-          name: START-v0.6.0-CYD-${{ github.sha }}
-          path: artifacts/START-v0.6.0-CYD/
-          if-no-files-found: error
-          retention-days: 14

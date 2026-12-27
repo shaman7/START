@@ -45,6 +45,8 @@
     }
     $('#rssiValue').textContent = d.wifi_connected ? d.rssi : '—';
     $('#wifiModeValue').textContent = d.wifi_mode || '—';
+    const internet = $('#internetStatus');
+    if (internet) internet.textContent = !d.wifi_connected ? 'Нет Wi-Fi' : (!d.internet_checked ? 'Проверка…' : (d.internet_connected ? 'Доступен' : 'Нет доступа'));
     $('#heapValue').textContent = Math.round((d.heap_free || 0) / 1024);
     $('#uptimeValue').textContent = fmtUptime(d.uptime_ms);
     $('#ipValue').textContent = d.ip || '—';
@@ -52,7 +54,7 @@
     $('#displayFlag').textContent = d.display_enabled ? 'Включён' : 'Выключен';
     const otaLabel = $('#arduinoOtaStatus');
     if (otaLabel) otaLabel.textContent = d.arduino_ota_ready ? 'Активен' : 'Ожидание Wi-Fi';
-    $('#connectionLabel').textContent = d.wifi_connected ? 'ONLINE' : (d.wifi_mode === 'AP' ? 'AP MODE' : 'OFFLINE');
+    $('#connectionLabel').textContent = d.recovery_mode ? 'RECOVERY' : (d.wifi_connected ? 'ONLINE' : (String(d.wifi_mode || '').includes('AP') || d.wifi_mode === 'SETUP_AP' ? 'AP MODE' : 'OFFLINE'));
     $('#sideStatus').textContent = d.ip || (d.wifi_mode || '—');
   }
 
@@ -61,7 +63,7 @@
       applyStatus({
         device: 'START-ESP32',
         board: 'PREVIEW',
-        version: '0.5.0',
+        version: '0.8.0',
         uptime_ms: 120000,
         heap_free: 234 * 1024,
         wifi_connected: false,
@@ -161,7 +163,19 @@
         });
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
-        toast('Сохранено! Подключаюсь к ' + ssid);
+        toast('Проверяю подключение к ' + ssid + '…');
+        let result = 'pending';
+        for (let i = 0; i < 30; i++) {
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          const statusResponse = await fetch('/api/status');
+          if (!statusResponse.ok) continue;
+          const status = await statusResponse.json();
+          if (status.wifi_candidate_state === 'connected') { result = 'connected'; break; }
+          if (status.wifi_candidate_state === 'failed') { result = 'failed'; break; }
+        }
+        if (result === 'connected') toast('Wi-Fi подключён. Новые настройки сохранены.');
+        else if (result === 'failed') toast('Не удалось подключиться. Старые настройки сохранены.');
+        else toast('Проверка ещё продолжается. Посмотрите статус устройства.');
         loadSavedWifi();
       } catch (e) {
         toast('Ошибка: ' + e.message);

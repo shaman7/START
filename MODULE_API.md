@@ -48,6 +48,8 @@ void startRegisterModules() {
 
 Core calls the weak `startRegisterModules()` hook before publishing `onBoot`. If no module implementation defines the hook, the firmware remains a standalone Lean Core.
 
+Recovery Mode uses a separate optional weak hook, `startRegisterRecoveryModules()`. Only modules explicitly registered there are loaded during recovery; this hook must contain recovery-safe diagnostics/display components only. The CYD TFT module registers itself through both hooks so the recovery AP password and QR remain visible, while normal feature modules are skipped.
+
 ## Event contract
 
 - Callbacks are synchronous and run in the context that emits the event (currently `setup()` or `loop()`).
