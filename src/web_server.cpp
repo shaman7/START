@@ -833,6 +833,11 @@ namespace web_server {
 void begin() {
   snprintf(s_etag, sizeof(s_etag), "\"%s\"", START_VERSION);
 
+  // WebServer по умолчанию разбирает только Authorization; без этого If-None-Match
+  // всегда пуст и 304 на повторный запрос ассета не выдаётся.
+  static const char* conditionalHeaders[] = {"If-None-Match"};
+  server.collectHeaders(conditionalHeaders, 1);
+
   for (size_t i = 0; i < WEB_ASSETS_COUNT; i++) server.on(WEB_ASSETS[i].path, HTTP_GET, handleStatic);
 
   server.on("/api/status", HTTP_GET, handleStatus);
