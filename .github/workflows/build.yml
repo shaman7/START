@@ -8,11 +8,16 @@ on:
   pull_request:
     branches:
       - main
+      - feature/**
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [esp32-c3, esp32-cyd, esp32-s3]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,10 +38,8 @@ jobs:
           #define START_AP_PASSWORD "ci-only-ap-password"
           #define START_AUTH_USER "ci-admin"
           #define START_AUTH_PASSWORD "ci-only-admin-password"
+          #define START_ARDUINO_OTA_PASSWORD "ci-only-ota-password"
           EOF
 
-      - name: Build ESP32-C3
-        run: pio run -e esp32-c3
-
-      - name: Build CYD
-        run: pio run -e esp32-2432s028
+      - name: Build ${{ matrix.environment }}
+        run: pio run -e ${{ matrix.environment }}
