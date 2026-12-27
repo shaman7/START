@@ -279,7 +279,7 @@ void startAccessPoint() {
     Serial.println("[NET] ERROR: Setup AP failed");
   }
 
-  if (savedWifiCount > 0 && wifiSsid.length() > 0) {
+  if (savedWifiCount > 0 && wifiSsid.length() > 0 && !candidateWifiActive) {
     WiFi.setAutoReconnect(true);
     StartEvents::emitConnecting(wifiSsid.c_str(), apMode);
     WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
@@ -733,7 +733,9 @@ void loop() {
   if(candidateWifiActive && now-candidateWifiStartedAt>=25000UL){
     candidateWifiActive=false; candidateWifiPassword=""; lastCandidateFailed=true;
     Serial.println("[NET] Candidate credentials failed; previous credentials retained");
-    if(savedWifiCount>0){wifiSsid=savedWifi[0].ssid;wifiPassword=savedWifi[0].pass;WiFi.disconnect(false,false);WiFi.mode(WIFI_AP_STA);StartEvents::emitConnecting(wifiSsid.c_str(),true);WiFi.begin(wifiSsid.c_str(),wifiPassword.c_str());wifiConnectStartedAt=now;lastApRetryAt=now;}
+    WiFi.disconnect(false,false);
+    WiFi.mode(WIFI_AP_STA);
+    if(savedWifiCount>0){wifiSsid=savedWifi[0].ssid;wifiPassword=savedWifi[0].pass;StartEvents::emitConnecting(wifiSsid.c_str(),true);WiFi.begin(wifiSsid.c_str(),wifiPassword.c_str());wifiConnectStartedAt=now;lastApRetryAt=now;}
   }
   if (!apMode && WiFi.status() != WL_CONNECTED &&
       (now - wifiConnectStartedAt) >= 30000UL) {
