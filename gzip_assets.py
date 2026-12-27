@@ -19,14 +19,17 @@ def gzip_assets(source, target, env):
         src = os.path.join(data_dir, name)
         if not os.path.isfile(src):
             continue
+
+        # Always rebuild embedded assets. Timestamp checks are unreliable when
+        # an archive is extracted over an existing project: an old .gz file can
+        # have a newer mtime than the updated source and silently survive.
         dst = src + ".gz"
-        if not os.path.exists(dst) or os.path.getmtime(src) > os.path.getmtime(dst):
-            print(f"[gzip_assets] {name} -> {name}.gz")
-            with open(src, "rb") as f_in, gzip.open(dst, "wb", compresslevel=9) as f_out:
-                shutil.copyfileobj(f_in, f_out)
+        print(f"[gzip_assets] обновление {name} -> {name}.gz")
+        with open(src, "rb") as f_in, gzip.open(dst, "wb", compresslevel=9) as f_out:
+            shutil.copyfileobj(f_in, f_out)
 
 
-# Generate .gz files immediately so PlatformIO embed_txtfiles always sees them.
+# Generate .gz files before PlatformIO processes embed_txtfiles.
 gzip_assets(None, None, env)
 env.AddPreAction("buildprog", gzip_assets)
 env.AddPreAction("checkprogsize", gzip_assets)
