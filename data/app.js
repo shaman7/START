@@ -79,7 +79,7 @@
       applyStatus({
         device: 'START-SEED',
         board: 'PREVIEW',
-        version: '0.8.3',
+        version: '0.9.0',
         uptime_ms: 120000,
         heap_free: 234 * 1024,
         wifi_connected: false,
