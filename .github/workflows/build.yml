@@ -1,4 +1,4 @@
-name: START firmware builds
+name: START SEED CYD build
 
 on:
   workflow_dispatch:
@@ -6,12 +6,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      START_ARDUINO_OTA_PASSWORD: ci-only-ota-password-32-characters
-    strategy:
-      fail-fast: false
-      matrix:
-        environment: [esp32-c3, esp32-cyd, esp32-s3]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,27 +18,14 @@ jobs:
       - name: Install PlatformIO
         run: python -m pip install --upgrade platformio
 
-      - name: Validate PlatformIO environments
+      - name: Validate PlatformIO configuration
         run: pio project config
 
       - name: Check browser JavaScript
         run: node --check data/app.js
 
-      - name: Create temporary CI credentials
-        shell: bash
-        run: |
-          cat > include/project_secrets.h <<'EOF'
-          #pragma once
-          #define START_SECRETS_CONFIGURED 1
-          #define START_AP_PASSWORD "ci-only-ap-seed-32-characters-long"
-          #define START_AUTH_USER "ci-builder"
-          #define START_AUTH_PASSWORD "ci-only-web-password-32-characters"
-          #define START_ARDUINO_OTA_PASSWORD "ci-only-ota-password-32-characters"
-          EOF
-
-      - name: Build ${{ matrix.environment }}
-        run: pio run -e ${{ matrix.environment }}
+      - name: Build CYD seed
+        run: pio run -e esp32-cyd
 
       - name: Check CYD OTA slot size
-        if: matrix.environment == 'esp32-cyd'
         run: python check_firmware_size.py .pio/build/esp32-cyd/firmware.bin
