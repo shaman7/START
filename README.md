@@ -82,3 +82,8 @@ pio device monitor -b 115200
 - PlatformIO build: **NOT RUN локально**.
 - Проверка на физической CYD: **PENDING**.
 - Требуется проверить PWM подсветки, ориентацию TFT и touch после смены ориентации.
+
+
+## Web UI 0.9.1
+
+The web panel is organized into Overview, Modules, Service and Settings. Settings include Network, TFT, System, Interface and Help. Supported controls use the START API: `/api/status`, `/api/config`, `/api/wifi/scan`, `/api/wifi`, `/api/wifi/saved`, `/api/wifi/delete`, `/api/ota` and `/api/reboot`. BLE and MQTT are shown as unavailable until their firmware modules are actually enabled. The web-session activity panel is not a device Serial log.
