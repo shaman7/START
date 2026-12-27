@@ -6,6 +6,7 @@
 - Wi-Fi credentials are tested before being committed to NVS; failed attempts retain the previous saved networks.
 - Corrected Web UI feedback so it reports provisioning as a test until the new network has actually connected.
 - GitHub Actions builds are manual-only; removed all firmware bundle/artifact upload steps. CI uses temporary strong credentials and checks C3, CYD and S3 profiles when manually dispatched.
+- Hardened Setup AP isolation: unauthenticated provisioning routes accept only clients in the AP subnet, not requests arriving through STA/LAN during AP+STA operation. Example secrets are rejected at compile time; AP password derivation fails closed instead of falling back to the shared seed.
 - Local source ZIP creation excludes local secrets and firmware binary/debug outputs.
 
 ## 0.7.0 — 2026-12-27
