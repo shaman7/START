@@ -5,3 +5,6 @@ data/*.gz
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# Local credentials
+include/project_secrets.h

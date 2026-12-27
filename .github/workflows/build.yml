@@ -1,0 +1,42 @@
+name: START firmware builds
+
+on:
+  push:
+    branches:
+      - main
+      - feature/**
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install PlatformIO
+        run: python -m pip install --upgrade platformio
+
+      - name: Create CI-only credentials
+        run: |
+          cat > include/project_secrets.h <<'EOF'
+          #pragma once
+          #define START_SECRETS_CONFIGURED 1
+          #define START_AP_PASSWORD "ci-only-ap-password"
+          #define START_AUTH_USER "ci-admin"
+          #define START_AUTH_PASSWORD "ci-only-admin-password"
+          EOF
+
+      - name: Build ESP32-C3
+        run: pio run -e esp32-c3
+
+      - name: Build CYD
+        run: pio run -e esp32-2432s028
