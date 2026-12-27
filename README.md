@@ -13,7 +13,7 @@
 - Device Info: плата, версия, uptime, heap, сеть.
 - Web assets встраиваются в прошивку в gzip-виде.
 
-В Lean Core не входят MQTT, BLE, ESP-NOW и датчики. Для `esp32-cyd` доступен отдельный `tft_display` module с LovyanGFX, QR Setup AP и экранным Wi-Fi provisioning. Модуль не компилируется для C3/S3.
+В Lean Core не входят MQTT, BLE, ESP-NOW и датчики. Для `esp32-cyd` доступен отдельный `tft_display` module с TFT_eSPI, QR Setup AP и экранным Wi-Fi provisioning. Модуль не компилируется для C3/S3.
 
 ## State Machine и события модулей
 
@@ -36,10 +36,18 @@ Setup AP всегда работает в режиме `WIFI_AP_STA`, в том 
 
 ### TFT для CYD
 
-Модуль `modules/tft_display` подключается только в профиле `esp32-cyd`. Он использует LovyanGFX + XPT2046, показывает QR Setup AP, список Wi-Fi сетей и экранную клавиатуру. Core остаётся независимым от конкретной реализации дисплея. Pinout относится к распространённой ILI9341 ревизии; платы с ST7789 требуют отдельной конфигурации.
+Модуль `modules/tft_display` подключается только в профиле `esp32-cyd`. Дисплейный backend использует тот же TFT_eSPI профиль, что и рабочий проект BMS-CYD:
 
-Модуль TFT не подключается к внутренним объектам Core: он использует только Event API и `start_wifi_service.h`. Сборка CYD включает LovyanGFX и встроенный QR Code generator Nayuki (C, MIT); C3/S3 не получают TFT- и QR-код. Сервис `startWifiStartAp()` позволяет открыть Setup AP с рабочего экрана, не удаляя сохранённые сети.
+- Контроллер ILI9341_2, геометрия 320×240, landscape rotation 1.
+- TFT: MOSI=13, SCLK=14, CS=15, DC=2, RST=-1, подсветка GPIO21.
+- SPI: 27 MHz запись / 20 MHz чтение.
+- XPT2046: CS=33, IRQ=36, CLK=25, MOSI=32, MISO=39; bit-bang чтение и калибровка перенесены из BMS-CYD.
 
+Настройки TFT_eSPI задаются build flags только в environment `esp32-cyd` и повторяют рабочую конфигурацию BMS-CYD. Для CYD закреплена платформа `espressif32@6.6.0` (Arduino-ESP32 2.x), поскольку TFT_eSPI 2.5.x использует старые определения SPI Host; C3/S3 остаются на общей платформе проекта.
+
+Сохранены QR Setup AP, список сетей, асинхронное сканирование и экранная клавиатура. QR generator — встроенный Nayuki QR Code generator (C, MIT). Core использует только Event API и `start_wifi_service.h`; пароль AP не выводится в Serial.
+
+**Аппаратная проверка этой ревизии ещё не выполнена.** Профиль перенесён из рабочего BMS-CYD, но ориентацию, изображение и touch необходимо подтвердить на физической CYD. Платы с ST7789 требуют отдельного профиля.
 
 ## Профили PlatformIO
 

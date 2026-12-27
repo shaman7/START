@@ -93,6 +93,7 @@ static void handleTouch(uint16_t x,uint16_t y) {
 }
 static void task(void*) {
   pinMode(21,OUTPUT); digitalWrite(21,HIGH);
+  pinMode(36,INPUT);
   tft.init(); tft.setRotation(1); drawSplash(); vTaskDelay(pdMS_TO_TICKS(1300));
   screen=Screen::CONNECTING; drawConnecting("Starting...");
   Message m{};

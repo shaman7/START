@@ -1,52 +1,58 @@
 # CHANGELOG
 
 ## Unreleased
-- Заменена несовместимая `ricmoo/QRCode` на встроенную библиотеку Nayuki QR Code generator (C, MIT); QR-код ограничен версией 13 для Wi-Fi Setup payload.
-## 0.6.0 — 2026-12-27
-- Добавлен публичный `start_wifi_service.h`: очередь сохранения/подключения Wi-Fi, очистка сетей, запуск Setup AP без удаления credentials и чтение состояния.
-- Добавлен подключаемый модуль `tft_display` только для `esp32-cyd`: LovyanGFX, XPT2046, QR Setup AP, асинхронный поиск сетей и экранная клавиатура.
-- Добавлена CYD-конфигурация ILI9341 и отдельный touch SPI через bit-bang, без `VSPI_HOST`.
-- В профиле C3/S3 TFT-модуль и его библиотеки не подключаются.
-- Аппаратные проверки QR, тачскрина, Wi-Fi scan и OTA не выполнены.
+- CI build matrix temporarily limited to `esp32-cyd` while CYD display orientation is being validated; C3/S3 builds are paused.
+- CI-generated test firmware web UI credentials set to `admin` / `admin` as requested (change before exposing the device beyond a trusted local network).
+- CYD TFT backend switched from LovyanGFX to the known-good TFT_eSPI profile from BMS-CYD: ILI9341_2, 320x240, pins 13/14/15/2, 27 MHz.
+- TFT_eSPI setup is defined by CYD-only build flags matching BMS-CYD; CYD pins, ILI9341_2, 320x240, fonts and SPI clocks are isolated from C3/S3. CYD uses espressif32@6.6.0 / Arduino-ESP32 2.x for TFT_eSPI 2.5.x compatibility.
+- CYD touch input uses the BMS-CYD calibrated XPT2046 bit-bang protocol on GPIO 25/32/39/33/36.
+- QR generation remains the vendored Nayuki QR Code generator (C, MIT).
+- Physical display, touch and Wi-Fi provisioning validation: PENDING.
 
+## 0.6.0 — 2026-12-27
+- Added public start_wifi_service.h: queued Wi-Fi save/connect, credential clearing, non-destructive Setup AP start and state query.
+- Added optional tft_display module for esp32-cyd: TFT UI, XPT2046 touch, QR Setup AP, asynchronous Wi-Fi scan and on-screen keyboard.
+- Added isolated CYD ILI9341 configuration and touch bit-bang path.
+- C3/S3 profiles do not compile TFT module or its libraries.
+- QR, touch, Wi-Fi scan and OTA hardware validation were not completed.
 
 ## 0.5.0 — 2026-12-27
-- Выделено Lean Core: Wi-Fi STA/Setup AP, защищённый Web UI/API, Web OTA и Device Info.
-- Добавлен ArduinoOTA с отдельным локальным паролем; сервис запускается после подключения STA.
-- Добавлены профили ESP32-S3-WROOM-1 N16R8, ESP32-C3 и ESP32-2432S028 CYD.
-- Добавлены dual-slot OTA partition tables для 4 MB и 16 MB Flash.
-- TFT исключён из базового CYD профиля и оставлен для будущего подключаемого модуля.
-- Добавлены отдельные PlatformIO OTA environments с espota upload protocol.
-- Усилена проверка HTTP Basic Auth в body callbacks Wi-Fi и конфигурации.
-- CI расширен на сборку трёх профилей.
-- Добавлен независимый State Machine / Event API: boot, connecting, AP started, connected, disconnected и state changed.
-- Добавлен слабый hook `startRegisterModules()` для регистрации включённых Builder-модулей до события boot.
-- Добавлено отдельное состояние `AP_STA_CONNECTING`, чтобы корректно отражать одновременную работу Setup AP и STA-подключения.
-- Setup AP переведена на `WIFI_AP_STA` и при первом запуске без сохранённых сетей.
-- Удалена прямая зависимость `main.cpp` от TFT API; дисплей должен подписываться на события как отдельный модуль.
-- Зафиксирован кандидат LovyanGFX для будущего CYD TFT-модуля; TFT_eSPI/VSPI_HOST требует отдельной проверки.
-- Аппаратные проверки и реальное OTA по-прежнему не выполнены; остаются обязательным gate перед закрытием Core.
+- Extracted Lean Core: Wi-Fi STA/Setup AP, protected Web UI/API, Web OTA and Device Info.
+- Added ArduinoOTA with a separate local password; service starts after STA connection.
+- Added ESP32-S3-WROOM-1 N16R8, ESP32-C3 and ESP32-2432S028 CYD profiles.
+- Added dual-slot OTA partition tables for 4 MB and 16 MB flash.
+- Kept TFT outside the base Core as an optional module.
+- Added PlatformIO OTA environments using espota.
+- Strengthened HTTP Basic Auth checks for Wi-Fi and configuration body callbacks.
+- Extended CI to build three profiles.
+- Added independent State Machine / Event API: boot, connecting, AP started, connected, disconnected and state changed.
+- Added weak startRegisterModules() hook for registering enabled Builder modules before the boot event.
+- Added AP_STA_CONNECTING to represent simultaneous Setup AP availability and STA connection.
+- Setup AP uses WIFI_AP_STA even on first boot without saved networks.
+- Removed direct TFT API calls from main.cpp; display modules subscribe to Core events.
+- Added module contract in MODULE_API.md.
+- Hardware tests and real OTA remain required before Core acceptance.
 
 ## 0.4.0 — 2026-12-27
-- Добавлена HTTP Basic-аутентификация для панели, assets, API и OTA; учётные данные вынесены в локальный project_secrets.h (игнорируется Git).
-- Удалён неиспользуемый WebSocket-контракт; статус читается через HTTP polling.
-- Первоначальный выбор лучшей сохранённой Wi-Fi сети переведён на асинхронное сканирование.
-- Добавлено восстановление STA при работающей резервной AP; после подключения AP отключается.
-- Имя устройства сохраняется в NVS.
-- Версия синхронизирована в профилях PlatformIO и веб-оболочке; README обновлён.
+- Added HTTP Basic Authentication for panel, assets, API and OTA; credentials moved to local project_secrets.h (gitignored).
+- Removed unused WebSocket contract; status uses HTTP polling.
+- Initial best-saved-network selection uses asynchronous scanning.
+- Added STA recovery while backup AP is active; AP shuts down after connection.
+- Device name is stored in NVS.
+- Synchronized version across PlatformIO profiles and web shell; updated README.
 
 ## 0.3.1 — 2026-12-27
-- Сканирование Wi-Fi вынесено из async-обработчика /api/wifi/scan в loop() (неблокирующий WiFi.scanNetworks(true, true) + lastScanJson).
-- Добавлены подробные [SCAN] логи в UART (115200).
-- Веб-панель упрощена до минимального ядра: Обзор, Сеть, Система.
-- Добавлен автоматический архив исходников после успешной сборки.
+- Moved Wi-Fi scan out of async /api/wifi/scan handler into loop() (non-blocking WiFi.scanNetworks(true, true) + lastScanJson).
+- Added detailed [SCAN] UART logs (115200).
+- Simplified web panel to Overview, Network and System.
+- Added automatic source archive after successful build.
 
 ## 0.3.0 — 2026-12-27
-- Добавлено сканирование Wi-Fi и хранение до пяти сохранённых сетей в NVS.
+- Added Wi-Fi scan and storage for up to five networks in NVS.
 
 ## 0.2.0 — 2026-12-27
-- Добавлен профиль CYD и опциональный TFT-дисплей.
-- Веб-ресурсы встроены в прошивку в gzip-виде.
+- Added CYD profile and optional TFT display.
+- Embedded web resources in gzip format.
 
 ## 0.1.0 — 2026-12-26
-- Создан первый ESP32-C3 каркас START и браузерное превью.
+- Created initial ESP32-C3 START skeleton and browser preview.
