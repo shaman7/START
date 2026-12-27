@@ -97,7 +97,8 @@ static void task(void*) {
   for(;;) {
     if(xQueueReceive(queue,&m,pdMS_TO_TICKS(20))==pdTRUE) {
       if(m.type==1){drawSplash();}
-      else if(m.type==2){screen=Screen::CONNECTING;drawConnecting(m.ssid);}\n      else if(m.type==6){if(screen==Screen::PROVISION_HOME){tft.fillRect(177,8,135,18,0x18E3);tft.setTextSize(1);tft.setTextColor(0x05FF,0x18E3);tft.setCursor(181,13);tft.print(\"STA CONNECTING\");}else {screen=Screen::CONNECTING;drawConnecting(m.ssid);}}
+      else if(m.type==2){screen=Screen::CONNECTING;drawConnecting(m.ssid);}
+      else if(m.type==6){if(screen==Screen::PROVISION_HOME){tft.fillRect(177,8,135,18,0x18E3);tft.setTextSize(1);tft.setTextColor(0x05FF,0x18E3);tft.setCursor(181,13);tft.print("STA CONNECTING");}else {screen=Screen::CONNECTING;drawConnecting(m.ssid);}}
       else if(m.type==3){strlcpy(apSsid,m.ssid,sizeof(apSsid));strlcpy(apPassword,m.password,sizeof(apPassword));strlcpy(apIp,m.ip,sizeof(apIp));screen=Screen::PROVISION_HOME;drawProvisionHome(apSsid,apPassword,apIp);}
       else if(m.type==4){screen=Screen::RUNNING;drawRunning(m.ssid,m.ip);}
       else if(m.type==5){screen=Screen::CONNECTING;drawConnecting("Connection lost");}
