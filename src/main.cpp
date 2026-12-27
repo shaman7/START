@@ -2,7 +2,7 @@
 // Boot Guard, кнопка BOOT (factory reset), ArduinoOTA, неблокирующий loop().
 #include <Arduino.h>
 #include <ArduinoOTA.h>
-#include <ESP.h>
+#include <Esp.h>
 #include <WiFi.h>
 #include <esp_system.h>
 
