@@ -35,6 +35,10 @@ String deviceName = START_DEVICE_NAME;
 String wifiSsid = START_WIFI_SSID;
 String wifiPassword = START_WIFI_PASSWORD;
 
+// Browser Builder may generate this function to register enabled modules.
+// Core stays independent from concrete module names and implementations.
+extern void startRegisterModules() __attribute__((weak));
+
 void loadSavedWifi() {
   savedWifiCount = 0;
   String raw = prefs.getString("wifi_list", "");
@@ -173,6 +177,7 @@ void startAccessPoint() {
   const bool apStarted = WiFi.softAP(START_AP_SSID, START_AP_PASSWORD);
   apMode = apStarted;
   lastApRetryAt = millis();
+  wifiConnectStartedAt = lastApRetryAt;
 
   if (apStarted) {
     const String apIp = WiFi.softAPIP().toString();
@@ -429,6 +434,7 @@ void setup() {
   Serial.begin(115200);
   delay(150);
   Serial.println("\n[START] Universal ESP starter boot");
+  if (startRegisterModules) startRegisterModules();
   StartEvents::emitBoot();
 
   prefs.begin("start", false);
