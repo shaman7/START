@@ -61,9 +61,9 @@
   async function refreshStatus() {
     if (!isDevice) {
       applyStatus({
-        device: 'START-ESP32',
+        device: 'START-SEED',
         board: 'PREVIEW',
-        version: '0.8.0',
+        version: '0.8.3',
         uptime_ms: 120000,
         heap_free: 234 * 1024,
         wifi_connected: false,

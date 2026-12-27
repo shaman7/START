@@ -37,7 +37,8 @@ static void drawQr(const char* ssid,const char* pass) {
   const char* fields[2]={ssid?ssid:"",pass?pass:""};
   char escaped[2][129]{};
   for(int f=0;f<2;f++) { size_t e=0; for(size_t i=0;fields[f][i] && e+2<sizeof(escaped[f]);i++) { char c=fields[f][i]; if(c=='\\'||c==';'||c==','||c=='"'||c==':') escaped[f][e++]='\\'; escaped[f][e++]=c; } escaped[f][e]=0; }
-  snprintf(payload,sizeof(payload),"WIFI:T:WPA;S:%s;P:%s;;",escaped[0],escaped[1]);
+  if(pass && pass[0]) snprintf(payload,sizeof(payload),"WIFI:T:WPA;S:%s;P:%s;;",escaped[0],escaped[1]);
+  else snprintf(payload,sizeof(payload),"WIFI:T:nopass;S:%s;;",escaped[0]);
   // Версия 13 покрывает максимально возможный Wi-Fi payload этого экрана.
   // Статические буферы не расходуют стек задачи отрисовки.
   static uint8_t tempBuffer[qrcodegen_BUFFER_LEN_FOR_VERSION(13)];
@@ -55,7 +56,7 @@ void drawProvisionHome(const char* ssid,const char* pass,const char* ip) {
   drawQr(ssid,pass);
   tft.setTextSize(1); tft.setTextColor(WHITE,BG);
   tft.setCursor(10,202); tft.print("SSID: "); tft.print(ssid?ssid:"");
-  tft.setCursor(10,216); tft.print("PASS: "); tft.print(pass?pass:"");
+  tft.setCursor(10,216); tft.print("SECURITY: OPEN");
   tft.setCursor(10,230); tft.print("WEB: http://"); tft.print(ip?ip:"192.168.4.1");
   button(177,83,132,70,"SCAN WiFi",ACCENT);
   tft.setTextSize(1); tft.setTextColor(MUTED,BG); tft.setCursor(178,165); tft.print("AP stays online");
