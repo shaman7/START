@@ -11,6 +11,7 @@
 - CI расширен на сборку трёх профилей.
 - Добавлен независимый State Machine / Event API: boot, connecting, AP started, connected, disconnected и state changed.
 - Добавлен слабый hook `startRegisterModules()` для регистрации включённых Builder-модулей до события boot.
+- Добавлено отдельное состояние `AP_STA_CONNECTING`, чтобы корректно отражать одновременную работу Setup AP и STA-подключения.
 - Setup AP переведена на `WIFI_AP_STA` и при первом запуске без сохранённых сетей.
 - Удалена прямая зависимость `main.cpp` от TFT API; дисплей должен подписываться на события как отдельный модуль.
 - Зафиксирован кандидат LovyanGFX для будущего CYD TFT-модуля; TFT_eSPI/VSPI_HOST требует отдельной проверки.
