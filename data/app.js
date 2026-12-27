@@ -1,313 +1,56 @@
 (() => {
-  'use strict';
-  const $ = (s, root = document) => root.querySelector(s);
-  const $$ = (s, root = document) => [...root.querySelectorAll(s)];
-  const isDevice = location.protocol.startsWith('http');
-  let selectedFile = null;
-
-  function toast(msg) {
-    const el = document.createElement('div');
-    el.className = 'toast';
-    el.textContent = msg;
-    $('#toasts').append(el);
-    setTimeout(() => el.remove(), 3200);
-  }
-
-  function fmtUptime(ms) {
-    const s = Math.floor((ms || 0) / 1000);
-    const h = String(Math.floor(s / 3600)).padStart(2, '0');
-    const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
-    const sec = String(s % 60).padStart(2, '0');
-    return `${h}:${m}:${sec}`;
-  }
-
-  function go(page) {
-    $$('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + page));
-    $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.page === page));
-    $('#crumbName').textContent = ({ overview: 'Обзор', network: 'Сеть', display: 'Дисплей', system: 'Система' })[page] || page;
-    $('#sidebar').classList.remove('open');
-    $('#scrim').classList.remove('show');
-  }
-
-  function applyStatus(d) {
-    if (!d) return;
-    if (d.device) {
-      $('#sideDevice').textContent = d.device;
-      if (document.activeElement !== $('#deviceName')) $('#deviceName').value = d.device;
-    }
-    if (d.board) {
-      $('#boardProfile').textContent = d.board;
-      $('#boardName').textContent = d.board;
-    }
-    if (d.version) {
-      $('#fwVersion').textContent = 'v' + d.version;
-      $('#fwName').textContent = 'START ' + d.version;
-    }
-    $('#rssiValue').textContent = d.wifi_connected ? d.rssi : '—';
-    $('#wifiModeValue').textContent = d.wifi_mode || '—';
-    const internet = $('#internetStatus');
-    if (internet) internet.textContent = !d.wifi_connected ? 'Нет Wi-Fi' : (!d.internet_checked ? 'Проверка…' : (d.internet_connected ? 'Доступен' : 'Нет доступа'));
-    $('#heapValue').textContent = Math.round((d.heap_free || 0) / 1024);
-    $('#uptimeValue').textContent = fmtUptime(d.uptime_ms);
-    $('#ipValue').textContent = d.ip || '—';
-    $('#ssidValue').textContent = d.ssid || '—';
-    $('#displayFlag').textContent = d.display_enabled ? 'Включён' : 'Выключен';
-    const brightness = Number(d.display_brightness ?? 255);
-    const rotation = Number(d.display_rotation ?? 1);
-    $('#displayBrightnessState').textContent = brightness;
-    $('#displayRotationState').textContent = ['0°','90°','180°','270°'][rotation] || '—';
-    $('#displayModuleState').textContent = d.display_enabled ? 'Подключён' : 'Не установлен';
-    $('#moduleDisplay').textContent = d.display_enabled ? 'Активен' : 'Не установлен';
-    $('#chipModel').textContent = d.chip_model || '—';
-    $('#chipRevision').textContent = d.chip_revision ?? '—';
-    $('#flashSize').textContent = d.flash_size ? (Math.round(d.flash_size / 1048576 * 10) / 10) + ' MB' : '—';
-    $('#heapMin').textContent = d.heap_min ? Math.round(d.heap_min / 1024) + ' KB' : '—';
-    $('#bootFailures').textContent = d.boot_failures ?? 0;
-    if (document.activeElement !== $('#displayBrightness')) {
-      $('#displayBrightness').value = brightness;
-      $('#brightnessValue').textContent = brightness;
-    }
-    if (document.activeElement !== $('#displayRotation')) $('#displayRotation').value = String(rotation);
-    const otaLabel = $('#arduinoOtaStatus');
-    if (otaLabel) otaLabel.textContent = d.arduino_ota_ready ? 'Активен' : 'Ожидание Wi-Fi';
-    $('#connectionLabel').textContent = d.recovery_mode ? 'RECOVERY' : (d.wifi_connected ? 'ONLINE' : (String(d.wifi_mode || '').includes('AP') || d.wifi_mode === 'SETUP_AP' ? 'AP MODE' : 'OFFLINE'));
-    $('#sideStatus').textContent = d.ip || (d.wifi_mode || '—');
-  }
-
-  async function refreshStatus() {
-    if (!isDevice) {
-      applyStatus({
-        device: 'START-SEED',
-        board: 'PREVIEW',
-        version: '0.9.0',
-        uptime_ms: 120000,
-        heap_free: 234 * 1024,
-        wifi_connected: false,
-        wifi_mode: 'AP',
-        ssid: 'START-SETUP',
-        ip: '192.168.4.1',
-        rssi: 0,
-        display_enabled: true
-      });
-      return;
-    }
-    try {
-      const r = await fetch('/api/status');
-      if (r.ok) applyStatus(await r.json());
-    } catch {}
-  }
-
-  async function loadConfig() {
-    if (!isDevice) {
-      $('#displayBrightness').value = 210;
-      $('#brightnessValue').textContent = '210';
-      $('#displayRotation').value = '1';
-      return;
-    }
-    try {
-      const r = await fetch('/api/config');
-      if (!r.ok) return;
-      const d = await r.json();
-      if (d.display_brightness !== undefined) {
-        $('#displayBrightness').value = d.display_brightness;
-        $('#brightnessValue').textContent = d.display_brightness;
-      }
-      if (d.display_rotation !== undefined) $('#displayRotation').value = String(d.display_rotation);
-      $('#displayModuleState').textContent = d.display_supported ? 'Подключён' : 'Не установлен';
-    } catch {}
-  }
-
-  async function loadSavedWifi() {
-    const root = $('#savedWifiList');
-    let list = [];
-    if (isDevice) {
-      try {
-        const r = await fetch('/api/wifi/saved');
-        if (r.ok) list = await r.json();
-      } catch {}
-    } else {
-      list = [{ ssid: 'HomeWiFi_2.4G', active: true }];
-    }
-    if (!list.length) {
-      root.innerHTML = '<div class="event"><span class="event-text">Нет сохранённых сетей</span></div>';
-      return;
-    }
-    root.innerHTML = list.map(n =>
-      `<div class="event"><span class="event-mark ${n.active ? '' : 'info'}"></span><span class="event-text">${n.ssid}${n.active ? ' (активная)' : ''}</span><button class="text-btn" data-del-wifi="${String(n.ssid).replace(/"/g, '&quot;')}">×</button></div>`
-    ).join('');
-    $$('[data-del-wifi]', root).forEach(btn => {
-      btn.onclick = async () => {
-        const ssid = btn.dataset.delWifi;
-        if (isDevice) {
-          await fetch('/api/wifi/delete', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ssid })
-          });
-        }
-        toast('Удалена: ' + ssid);
-        loadSavedWifi();
-      };
-    });
-  }
-
-  $('#scanWifiBtn').onclick = async () => {
-    const btn = $('#scanWifiBtn'), sel = $('#wifiScanList');
-    btn.disabled = true;
-    btn.textContent = 'Сканирование…';
-    try {
-      let list = [];
-      if (isDevice) {
-        for (let i = 0; i < 15; i++) {
-          const r = await fetch('/api/wifi/scan');
-          if (r.status === 202) {
-            await new Promise(res => setTimeout(res, 700));
-            continue;
-          }
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          list = await r.json();
-          break;
-        }
-      } else {
-        list = [{ ssid: 'HomeWiFi_2.4G', rssi: -55, secure: true }, { ssid: 'Office', rssi: -68, secure: true }];
-      }
-      sel.innerHTML = '<option value="">— Выберите сеть (' + list.length + ') —</option>' +
-        list.map(n => `<option value="${String(n.ssid).replace(/"/g, '&quot;')}">${n.ssid} (${n.rssi} dBm${n.secure ? ' 🔒' : ''})</option>`).join('');
-      toast('Найдено сетей: ' + list.length);
-    } catch (e) {
-      toast('Ошибка сканирования: ' + e.message);
-    } finally {
-      btn.disabled = false;
-      btn.textContent = '↻ Сканировать сети';
-    }
-  };
-
-  $('#wifiScanList').onchange = e => {
-    if (e.target.value) $('#wifiSsidInput').value = e.target.value;
-  };
-
-  $('#saveWifiBtn').onclick = async () => {
-    const ssid = $('#wifiSsidInput').value.trim();
-    const password = $('#wifiPassInput').value;
-    if (!ssid) return toast('Введите SSID');
-    if (isDevice) {
-      try {
-        const r = await fetch('/api/wifi', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ssid, password })
-        });
-        const d = await r.json();
-        if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
-        toast('Проверяю подключение к ' + ssid + '…');
-        let result = 'pending';
-        for (let i = 0; i < 30; i++) {
-          await new Promise(resolve => setTimeout(resolve, 1000));
-          const statusResponse = await fetch('/api/status');
-          if (!statusResponse.ok) continue;
-          const status = await statusResponse.json();
-          if (status.wifi_candidate_state === 'connected') { result = 'connected'; break; }
-          if (status.wifi_candidate_state === 'failed') { result = 'failed'; break; }
-        }
-        if (result === 'connected') toast('Wi-Fi подключён. Новые настройки сохранены.');
-        else if (result === 'failed') toast('Не удалось подключиться. Старые настройки сохранены.');
-        else toast('Проверка ещё продолжается. Посмотрите статус устройства.');
-        loadSavedWifi();
-      } catch (e) {
-        toast('Ошибка: ' + e.message);
-      }
-    } else {
-      toast('Превью: сохранено ' + ssid);
-    }
-  };
-
-  $('#displayBrightness').oninput = e => {
-    $('#brightnessValue').textContent = e.target.value;
-  };
-
-  $('#saveDisplaySettings').onclick = async () => {
-    const display_brightness = Number($('#displayBrightness').value);
-    const display_rotation = Number($('#displayRotation').value);
-    if (!isDevice) return toast('Превью: настройки дисплея выбраны');
-    try {
-      const r = await fetch('/api/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ display_brightness, display_rotation })
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
-      $('#displayBrightnessState').textContent = display_brightness;
-      $('#displayRotationState').textContent = ['0°','90°','180°','270°'][display_rotation];
-      toast(d.reboot_required ? 'Настройки сохранены. Перезагрузка для смены ориентации…' : 'Яркость сохранена и применена');
-    } catch (e) {
-      toast('Не удалось сохранить: ' + e.message);
-    }
-  };
-
-  $('#saveSettings').onclick = async () => {
-    const name = $('#deviceName').value.trim();
-    if (!name) return toast('Введите имя');
-    if (isDevice) {
-      try {
-        const r = await fetch('/api/config', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ device_name: name })
-        });
-        if (r.ok) {
-          toast('Имя сохранено');
-          refreshStatus();
-        }
-      } catch {
-        toast('Ошибка сохранения');
-      }
-    } else {
-      toast('Превью: ' + name);
-    }
-  };
-
-  $('#rebootBtn').onclick = async () => {
-    if (!confirm('Перезагрузить устройство?')) return;
-    if (isDevice) {
-      await fetch('/api/reboot', { method: 'POST' }).catch(() => {});
-    }
-    toast('Перезагрузка…');
-  };
-
-  $('#firmwareFile').onchange = e => {
-    selectedFile = e.target.files[0] || null;
-    $('#fileName').textContent = selectedFile ? selectedFile.name : 'Выбрать файл .bin';
-    $('#startOta').disabled = !selectedFile;
-  };
-
-  $('#startOta').onclick = async () => {
-    if (!selectedFile) return;
-    if (!isDevice) return toast('OTA доступно только на устройстве');
-    const fd = new FormData();
-    fd.append('firmware', selectedFile);
-    $('#otaProgress').classList.remove('hidden');
-    $('#otaBar').style.width = '50%';
-    $('#otaStatus').textContent = 'Загрузка…';
-    try {
-      const r = await fetch('/api/ota', { method: 'POST', body: fd });
-      $('#otaBar').style.width = '100%';
-      $('#otaStatus').textContent = r.ok ? 'Готово! Перезагрузка…' : 'Ошибка обновления';
-      toast(r.ok ? 'Прошивка загружена' : 'Ошибка OTA');
-    } catch {
-      $('#otaStatus').textContent = 'Ошибка соединения';
-    }
-  };
-
-  $$('.nav-item').forEach(b => b.addEventListener('click', () => go(b.dataset.page)));
-  $('#menuBtn').onclick = () => { $('#sidebar').classList.add('open'); $('#scrim').classList.add('show'); };
-  $('#closeDrawer').onclick = () => { $('#sidebar').classList.remove('open'); $('#scrim').classList.remove('show'); };
-  $('#scrim').onclick = () => { $('#sidebar').classList.remove('open'); $('#scrim').classList.remove('show'); };
-  $('#themeBtn').onclick = () => $('#appShell').classList.toggle('light');
-  $('#refreshBtn').onclick = () => { refreshStatus(); toast('Обновлено'); };
-
-  refreshStatus();
-  loadConfig();
-  loadSavedWifi();
-  setInterval(refreshStatus, 2500);
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const device=location.protocol==='http:'||location.protocol==='https:';
+let statusData={},configData={},selectedFile=null,rotation=1,dirtyDisplay=false,confirmAction=null;
+const log=(m)=>{const el=$('#logView');if(!el)return;const d=new Date().toLocaleTimeString();const row=document.createElement('div');row.className='log-line';row.textContent='['+d+'] '+m;el.prepend(row);while(el.children.length>35)el.lastChild.remove()};
+function toast(m){const el=document.createElement('div');el.className='toast';el.textContent=m;$('#toasts').append(el);setTimeout(()=>el.remove(),3000)}
+async function api(path,opts={}){const r=await fetch(path,{cache:'no-store',...opts});let d={};try{d=await r.json()}catch{}if(!r.ok&&r.status!==202)throw new Error(d.error||d.message||('HTTP '+r.status));return {status:r.status,data:d}}
+const post=(path,data)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+function uptime(ms){let s=Math.floor((Number(ms)||0)/1000),d=Math.floor(s/86400);s%=86400;let h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (d?d+'d ':'')+[h,m,x].map(v=>String(v).padStart(2,'0')).join(':')}
+function setText(id,v){const e=document.getElementById(id);if(e)e.textContent=v==null?'—':v}
+function applyStatus(d){statusData=d||{};const connected=!!d.wifi_connected;
+setText('fwVersion','v'+(d.version||'—'));setText('fwValue','START '+(d.version||'—'));setText('settingsFw',d.version||'—');
+setText('boardValue',d.board);setText('settingsBoard',d.board);setText('deviceNameValue',d.device);setText('deviceNameInput',d.device);
+setText('wifiModeValue',d.wifi_mode);setText('wifiStateValue',d.wifi_mode);setText('ipValue',d.ip);setText('ipMain',d.ip);setText('ssidValue',d.ssid);
+setText('rssiValue',connected?d.rssi:'—');setText('diagRssi',connected?(d.rssi+' dBm'):'—');
+setText('heapValue',Math.round((d.heap_free||0)/1024)+' KB');setText('heapMain',Math.round((d.heap_free||0)/1024));setText('diagHeap',Math.round((d.heap_free||0)/1024)+' KB');
+setText('diagHeapMin',d.heap_min==null?'—':Math.round(d.heap_min/1024)+' KB');setText('chipModel',d.chip_model||'—');setText('chipRevision',d.chip_revision??'—');setText('flashSize',d.flash_size?Math.round(d.flash_size/1048576)+' MB':'—');setText('diagIp',d.ip);
+setText('uptimeValue',uptime(d.uptime_ms));setText('uptimeMain',uptime(d.uptime_ms));
+setText('internetValue',!connected?'Нет Wi-Fi':(!d.internet_checked?'Проверка…':(d.internet_connected?'Доступен':'Нет доступа')));
+setText('wifiConnectState',connected?'Подключено':(d.wifi_mode||'Нет соединения'));
+setText('deviceState',d.recovery_mode?'RECOVERY':(connected?'Устройство на связи':'Ожидание подключения'));
+setText('displayModuleState',d.display_enabled?'АКТИВЕН':'ОТКЛЮЧЁН');
+setText('bleModuleState',d.ble_enabled?'АКТИВЕН':'НЕ ПОДКЛЮЧЁН');setText('mqttModuleState',d.mqtt_enabled?'АКТИВЕН':'НЕ ПОДКЛЮЧЁН');
+const pill=$('#connectionLabel');pill.textContent=connected?'ONLINE':(d.wifi_mode||'OFFLINE');pill.classList.toggle('online',connected);pill.classList.toggle('offline',!connected);
+$('#wifiDot').className='dot '+(connected?'ok':'bad');
+if(document.activeElement!==$('#deviceNameInput'))$('#deviceNameInput').value=d.device||'';
+if(!dirtyDisplay&&d.display_brightness!=null){$('#displayBrightness').value=d.display_brightness;setText('brightnessValue',d.display_brightness);setText('displayBrightnessState',d.display_brightness);rotation=Number(d.display_rotation??1);$$('#rotationSeg button').forEach(b=>b.classList.toggle('selected',Number(b.dataset.rotation)===rotation))}
+}
+async function refresh(){if(!device){applyStatus({device:'START-PREVIEW',board:'ESP32-2432S028-CYD',version:'0.9.1',uptime_ms:123000,heap_free:232000,heap_min:180000,wifi_connected:false,wifi_mode:'SETUP_AP',ip:'192.168.4.1',ssid:'START-SEED',display_enabled:true,display_brightness:190,display_rotation:1,chip_model:'ESP32',chip_revision:1,flash_size:4194304});return}
+try{const r=await api('/api/status');applyStatus(r.data);log('Статус устройства обновлён')}catch(e){setText('connectionLabel','НЕТ СВЯЗИ');toast('Нет ответа от ESP32: '+e.message)}}
+async function loadConfig(){if(!device)return;try{const r=await api('/api/config');configData=r.data;if(r.data.device_name)$('#deviceNameInput').value=r.data.device_name;if(r.data.display_brightness!=null){$('#displayBrightness').value=r.data.display_brightness;setText('brightnessValue',r.data.display_brightness);setText('displayBrightnessState',r.data.display_brightness)}if(r.data.display_rotation!=null){rotation=Number(r.data.display_rotation);$$('#rotationSeg button').forEach(b=>b.classList.toggle('selected',Number(b.dataset.rotation)===rotation))}}catch(e){log('Не удалось загрузить конфигурацию: '+e.message)}}
+async function loadSavedWifi(){const root=$('#savedWifiList');if(!device){root.innerHTML='<div class="muted">Предпросмотр: сохранённые сети доступны на устройстве.</div>';return}try{const r=await api('/api/wifi/saved');root.replaceChildren();const list=Array.isArray(r.data)?r.data:[];if(!list.length){root.textContent='Сохранённых сетей нет';return}list.forEach(n=>{const row=document.createElement('div');row.className='saved-item';const name=document.createElement('b');name.textContent=n.ssid;const state=document.createElement('small');state.textContent=n.active?'АКТИВНАЯ':'СОХРАНЕНА';const del=document.createElement('button');del.className='btn danger sm';del.textContent='Удалить';del.onclick=async()=>{if(!confirm('Удалить сеть '+n.ssid+'?'))return;try{await post('/api/wifi/delete',{ssid:n.ssid});toast('Сеть удалена');loadSavedWifi()}catch(e){toast(e.message)}};row.append(name,state,del);root.append(row)})}catch(e){root.textContent='Ошибка: '+e.message}}
+async function scanWifi(){const sel=$('#wifiScanList');sel.innerHTML='<option>Сканирование…</option>';if(!device){sel.innerHTML='<option value="Preview Wi-Fi">Preview Wi-Fi</option>';return}try{let list=null;for(let i=0;i<24;i++){const r=await api('/api/wifi/scan');if(r.status===202||r.data.scanning){await new Promise(x=>setTimeout(x,500));continue}if(Array.isArray(r.data)){list=r.data;break}}if(!list)throw new Error('Истекло время сканирования');sel.innerHTML='<option value="">Выберите сеть</option>';list.forEach(n=>{const o=document.createElement('option');o.value=n.ssid;o.textContent=n.ssid+' ('+n.rssi+' dBm)';sel.append(o)});toast('Найдено сетей: '+list.length)}catch(e){sel.innerHTML='<option value="">Ошибка сканирования</option>';toast(e.message)}}
+$('#wifiScanList').onchange=e=>{if(e.target.value)$('#wifiSsidInput').value=e.target.value};
+async function saveWifi(){const ssid=$('#wifiSsidInput').value.trim(),password=$('#wifiPassInput').value;if(!ssid){toast('Введите имя сети');return}if(!device){toast('Предпросмотр: команда не отправлена');return}try{const r=await post('/api/wifi',{ssid,password});toast('Проверяю подключение к '+ssid);log('Запрошено подключение к Wi-Fi '+ssid);for(let i=0;i<35;i++){await new Promise(x=>setTimeout(x,1000));const s=(await api('/api/status')).data;if(s.wifi_candidate_state==='connected'){toast('Wi-Fi подключён, настройки сохранены');$('#wifiPassInput').value='';loadSavedWifi();refresh();return}if(s.wifi_candidate_state==='failed'){throw new Error('Подключение не удалось. Старые настройки сохранены.')}}toast('Проверка подключения продолжается')}catch(e){toast(e.message);log('Ошибка Wi-Fi: '+e.message)}}
+function showPage(page){$$('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));$$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='settings')showSettings('network');if(page==='service')refresh();$('#viewTop')?.scrollTo(0,0);$('.view').scrollTop=0}
+function showSettings(sub){$$('.setting-tab').forEach(b=>b.classList.toggle('active',b.dataset.sub===sub));$$('.settings-page').forEach(p=>p.classList.toggle('active',p.id==='settings-'+sub))}
+$$('.tab').forEach(b=>b.onclick=()=>showPage(b.dataset.page));$$('.setting-tab').forEach(b=>b.onclick=()=>showSettings(b.dataset.sub));
+$$('[data-goto]').forEach(b=>b.onclick=()=>{showPage(b.dataset.goto);if(b.dataset.sub)showSettings(b.dataset.sub);if(b.dataset.action==='ota')$('#otaCard').scrollIntoView({behavior:'smooth'});if(b.dataset.action==='system')$('#diagRefresh').click()});
+$('#menuBtn').onclick=()=>showPage('settings');$('#refreshBtn').onclick=refresh;$('#diagRefresh').onclick=refresh;$('#savedWifiRefresh').onclick=loadSavedWifi;$('#scanWifiBtn').onclick=scanWifi;$('#saveWifiBtn').onclick=saveWifi;
+$('#displayBrightness').oninput=e=>{dirtyDisplay=true;setText('brightnessValue',e.target.value);setText('displayBrightnessState',e.target.value)};
+$$('#rotationSeg button').forEach(b=>b.onclick=()=>{dirtyDisplay=true;rotation=Number(b.dataset.rotation);$$('#rotationSeg button').forEach(x=>x.classList.toggle('selected',x===b))});
+$('#saveDisplayBtn').onclick=async()=>{if(!device){toast('Предпросмотр: настройки не отправлены');return}try{const r=await post('/api/config',{display_brightness:Number($('#displayBrightness').value),display_rotation:rotation});dirtyDisplay=false;toast(r.data.reboot_required?'Сохранено. Устройство перезапускается':'Настройки дисплея сохранены');log('Сохранены настройки TFT')}catch(e){toast(e.message)}};
+$('#saveDeviceBtn').onclick=async()=>{const name=$('#deviceNameInput').value.trim();if(!name||name.length>32){toast('Имя должно содержать 1–32 символа');return}if(!device){toast('Предпросмотр: команда не отправлена');return}try{await post('/api/config',{device_name:name});toast('Имя устройства сохранено');log('Изменено имя устройства');refresh()}catch(e){toast(e.message)}};
+function theme(){const next=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=next;$('#metaTheme').content=next==='dark'?'#0d0f13':'#f2f4f8';try{localStorage.setItem('start-theme',next)}catch{}}
+$('#themeBtn').onclick=theme;$('#themeToggle').onclick=theme;$('#fullBtn').onclick=full;$('#fullToggle').onclick=full;async function full(){try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen()}catch{toast('Полный экран недоступен')}}
+$('#compactToggle').onchange=e=>document.body.classList.toggle('roomy',!e.target.checked);
+$('#clearLogs').onclick=()=>{$('#logView').textContent='Журнал веб-сессии очищен';};
+$('#rebootBtn').onclick=()=>{if(!confirm('Перезапустить ESP32?'))return;if(!device){toast('Предпросмотр: команда не отправлена');return}post('/api/reboot',{}).then(()=>{toast('Перезапуск принят устройством');log('Запрошен перезапуск ESP32')}).catch(e=>toast(e.message))};
+$('#firmwareFile').onchange=e=>{selectedFile=e.target.files[0]||null;$('#otaStart').disabled=!selectedFile;$('#otaStatus').textContent=selectedFile?selectedFile.name+' · '+(selectedFile.size/1024).toFixed(1)+' KB':'Файл не выбран';$('#otaProgress').style.width='0%'};
+$('#otaStart').onclick=()=>{if(!selectedFile||!device)return;const fd=new FormData();fd.append('firmware',selectedFile);const xhr=new XMLHttpRequest();xhr.open('POST','/api/ota');xhr.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);$('#otaProgress').style.width=p+'%';$('#otaStatus').textContent='Загрузка: '+p+'%'}};xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){$('#otaStatus').textContent='Загрузка завершена. Устройство перезапускается…';toast('OTA завершено')}else{$('#otaStatus').textContent='Ошибка OTA: HTTP '+xhr.status;toast('Ошибка обновления')}};xhr.onerror=()=>toast('Ошибка сети во время OTA');xhr.send(fd);$('#otaStart').disabled=true;log('Начата OTA-загрузка '+selectedFile.name)};
+$('#modalCancel').onclick=()=>$('#modal').hidden=true;$('#modalOk').onclick=()=>{if(confirmAction)confirmAction();$('#modal').hidden=true};
+try{const t=localStorage.getItem('start-theme');if(t)document.documentElement.dataset.theme=t}catch{}
+refresh();loadConfig();loadSavedWifi();setInterval(refresh,5000);
 })();
