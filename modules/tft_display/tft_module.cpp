@@ -29,7 +29,7 @@ static void enqueue(uint8_t type,const StartEvents::Event& e) {
   xQueueSend(queue,&m,0);
 }
 static void onBoot(void*,const StartEvents::Event& e){enqueue(1,e);}
-static void onConnecting(void*,const StartEvents::Event& e){enqueue(2,e);}
+static void onConnecting(void*,const StartEvents::Event& e){enqueue(e.state==StartEvents::State::AP_STA_CONNECTING?6:2,e);}
 static void onAp(void*,const StartEvents::Event& e){enqueue(3,e);}
 static void onConnected(void*,const StartEvents::Event& e){enqueue(4,e);}
 static void onDisconnected(void*,const StartEvents::Event& e){enqueue(5,e);}
@@ -87,7 +87,7 @@ static void handleTouch(uint16_t x,uint16_t y) {
       if(x>=10 && col>=0 && col<len){size_t n=strlen(password);if(n<63){password[n]=rows[layout][row][col];password[n+1]=0;}drawKeyboard(selectedSsid,password,showPassword,layout);}
     }
   } else if(screen==Screen::RUNNING && x>270 && y<42) {
-    // Переход обратно в Setup AP без очистки сохранённых credentials не входит в API v1.
+    startWifiStartAp();
   }
 }
 static void task(void*) {
@@ -97,7 +97,7 @@ static void task(void*) {
   for(;;) {
     if(xQueueReceive(queue,&m,pdMS_TO_TICKS(20))==pdTRUE) {
       if(m.type==1){drawSplash();}
-      else if(m.type==2 || m.type==6){screen=Screen::CONNECTING;drawConnecting(m.ssid);}
+      else if(m.type==2){screen=Screen::CONNECTING;drawConnecting(m.ssid);}\n      else if(m.type==6){if(screen==Screen::PROVISION_HOME){tft.fillRect(177,8,135,18,0x18E3);tft.setTextSize(1);tft.setTextColor(0x05FF,0x18E3);tft.setCursor(181,13);tft.print(\"STA CONNECTING\");}else {screen=Screen::CONNECTING;drawConnecting(m.ssid);}}
       else if(m.type==3){strlcpy(apSsid,m.ssid,sizeof(apSsid));strlcpy(apPassword,m.password,sizeof(apPassword));strlcpy(apIp,m.ip,sizeof(apIp));screen=Screen::PROVISION_HOME;drawProvisionHome(apSsid,apPassword,apIp);}
       else if(m.type==4){screen=Screen::RUNNING;drawRunning(m.ssid,m.ip);}
       else if(m.type==5){screen=Screen::CONNECTING;drawConnecting("Connection lost");}
