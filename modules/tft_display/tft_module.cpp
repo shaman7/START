@@ -92,11 +92,12 @@ static void handleTouch(uint16_t x,uint16_t y) {
   }
 }
 static void task(void*) {
+  pinMode(36,INPUT);
+  tft.init();
   ledcSetup(7, 5000, 8);
   ledcAttachPin(21, 7);
   ledcWrite(7, 255);
-  pinMode(36,INPUT);
-  tft.init(); tft.setRotation(1); drawSplash(); vTaskDelay(pdMS_TO_TICKS(1300));
+  tft.setRotation(1); drawSplash(); vTaskDelay(pdMS_TO_TICKS(1300));
   screen=Screen::CONNECTING; drawConnecting("Starting...");
   Message m{};
   for(;;) {
