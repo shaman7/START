@@ -15,6 +15,7 @@
 #include "project_config.h"
 #include "start_events.h"
 #include "start_wifi_service.h"
+#include "../modules/tft_display/tft_module.h"
 
 AsyncWebServer server(START_HTTP_PORT);
 Preferences prefs;
@@ -151,6 +152,8 @@ size_t savedWifiCount = 0;
 String deviceName = START_DEVICE_NAME;
 String wifiSsid = START_WIFI_SSID;
 String wifiPassword = START_WIFI_PASSWORD;
+uint8_t displayBrightness = 255;
+uint8_t displayRotation = 1;
 
 // Browser Builder may generate this function to register enabled modules.
 // Core stays independent from concrete module names and implementations.
@@ -324,6 +327,12 @@ String statusJson() {
   doc["mqtt_enabled"] = false;
   doc["ble_enabled"] = false;
   doc["display_enabled"] = (START_ENABLE_TFT_DISPLAY != 0);
+  doc["display_brightness"] = displayBrightness;
+  doc["display_rotation"] = displayRotation;
+  doc["heap_min"] = ESP.getMinFreeHeap();
+  doc["chip_model"] = ESP.getChipModel();
+  doc["chip_revision"] = ESP.getChipRevision();
+  doc["flash_size"] = ESP.getFlashChipSize();
   String out;
   serializeJson(doc, out);
   return out;
@@ -659,6 +668,9 @@ void setupRoutes() {
     doc["device_name"] = deviceName;
     doc["firmware"] = START_FIRMWARE_VERSION;
     doc["wifi_credentials_editable"] = false;
+    doc["display_brightness"] = displayBrightness;
+    doc["display_rotation"] = displayRotation;
+    doc["display_supported"] = (START_ENABLE_TFT_DISPLAY != 0);
     String out;
     serializeJson(doc, out);
     request->send(200, "application/json", out);
@@ -688,12 +700,35 @@ void setupRoutes() {
           prefs.putString("device", deviceName);
         }
       }
+      bool rotationChanged = false;
+      if (doc["display_brightness"].is<int>()) {
+        const int value = doc["display_brightness"].as<int>();
+        if (value >= 10 && value <= 255) {
+          displayBrightness = static_cast<uint8_t>(value);
+          prefs.putUChar("tft_bright", displayBrightness);
+        }
+      }
+      if (doc["display_rotation"].is<int>()) {
+        const int value = doc["display_rotation"].as<int>();
+        if (value >= 0 && value <= 3) {
+          rotationChanged = displayRotation != static_cast<uint8_t>(value);
+          displayRotation = static_cast<uint8_t>(value);
+          prefs.putUChar("tft_rot", displayRotation);
+        }
+      }
+#if START_ENABLE_TFT_DISPLAY
+      tftModuleSetSettings(displayBrightness, displayRotation);
+#endif
       JsonDocument resp;
       resp["ok"] = true;
       resp["device_name"] = deviceName;
+      resp["display_brightness"] = displayBrightness;
+      resp["display_rotation"] = displayRotation;
+      resp["reboot_required"] = rotationChanged;
       String out;
       serializeJson(resp, out);
       request->send(200, "application/json", out);
+      if (rotationChanged) scheduleReboot(700);
     }
   );
 
@@ -752,6 +787,13 @@ void setup() {
   prefs.begin("start", false);
   String savedName = prefs.getString("device", "");
   if (savedName.length() > 0) deviceName = savedName;
+  displayBrightness = prefs.getUChar("tft_bright", 255);
+  displayRotation = prefs.getUChar("tft_rot", 1);
+  if (displayBrightness < 10) displayBrightness = 10;
+  if (displayRotation > 3) displayRotation = 1;
+#if START_ENABLE_TFT_DISPLAY
+  tftModuleSetSettings(displayBrightness, displayRotation);
+#endif
   loadSavedWifi();
   if (recoveryMode) startAccessPoint();
   else connectWiFi();
