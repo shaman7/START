@@ -2,6 +2,7 @@
 #include <string.h>
 #include <WiFi.h>
 #include <WiFiClient.h>
+#include <DNSServer.h>
 #include <mbedtls/md.h>
 #include <ArduinoOTA.h>
 #include <Preferences.h>
@@ -15,6 +16,8 @@
 
 AsyncWebServer server(START_HTTP_PORT);
 Preferences prefs;
+DNSServer dnsServer;
+bool dnsActive=false;
 String setupApPassword;
 bool candidateWifiActive=false;
 String candidateWifiSsid,candidateWifiPassword;
@@ -268,7 +271,8 @@ void startAccessPoint() {
   if (apStarted) {
     const String apIp = WiFi.softAPIP().toString();
     StartEvents::emitApStarted(START_AP_SSID, setupApPassword.c_str(), apIp.c_str());
-    Serial.printf("[NET] Setup AP password: %s\\n", setupApPassword.c_str());
+    Serial.printf("[NET] Setup AP password: %s\n", setupApPassword.c_str());
+    if(!dnsActive) dnsActive=dnsServer.start(53,"*",WiFi.softAPIP());
     Serial.printf("[NET] Setup AP: %s at %s\n", START_AP_SSID, apIp.c_str());
   } else {
     Serial.println("[NET] ERROR: Setup AP failed");
@@ -329,8 +333,50 @@ void sendGzipAsset(AsyncWebServerRequest* request, const char* contentType,
   request->send(res);
 }
 
+static const char kSetupPage[] PROGMEM = R"STARTPAGE(
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>START Wi-Fi Setup</title><style>
+*{box-sizing:border-box}body{margin:0;padding:22px;background:#0b111a;color:#edf4ff;font:16px system-ui}main{max-width:500px;margin:7vh auto;padding:24px;border:1px solid #2b3a4d;border-radius:18px;background:#151f2d}h1{margin:0 0 8px;font-size:25px}p{color:#adbbcc;line-height:1.5}label{display:block;margin:16px 0 6px;color:#c3d0df}input,button,select{width:100%;padding:13px;border-radius:10px;border:1px solid #35485f;background:#0d1622;color:#fff;font:inherit}button{margin-top:12px;background:#38bdf8;color:#07111b;border:0;font-weight:700}#status{margin-top:18px;color:#c4d3e5;white-space:pre-wrap}
+</style><main><h1>START / Настройка Wi-Fi</h1>
+<p>Новые данные сохранятся только после успешного подключения. При ошибке прежние настройки останутся.</p>
+<button id="scan">Найти сети Wi-Fi</button><label>SSID</label><input id="ssid" maxlength="32" autocomplete="off" placeholder="Имя сети">
+<label>Пароль Wi-Fi</label><input id="pass" type="password" maxlength="63" autocomplete="new-password" placeholder="Пароль сети">
+<button id="connect">Проверить и подключить</button><div id="status">Ожидание настройки…</div>
+<script>
+const $=id=>document.getElementById(id),status=$('status');
+$('scan').onclick=async()=>{status.textContent='Сканирование…';try{let r=await fetch('/api/setup/scan');if(r.status===202){await new Promise(x=>setTimeout(x,1600));r=await fetch('/api/setup/scan')}if(!r.ok)throw Error(r.status);let a=await r.json(),old=$('networks');if(old)old.remove();let sel=document.createElement('select');sel.id='networks';sel.innerHTML='<option value="">Выберите сеть</option>'+a.map(n=>'<option>'+String(n.ssid).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</option>').join('');$('ssid').before(sel);sel.onchange=()=>{$('ssid').value=sel.value};status.textContent='Найдено сетей: '+a.length}catch(e){status.textContent='Ошибка сканирования: '+e.message}};
+$('connect').onclick=async()=>{let ssid=$('ssid').value.trim(),password=$('pass').value;if(!ssid)return status.textContent='Введите SSID';try{let r=await fetch('/api/setup/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid,password})}),d=await r.json();if(!r.ok)throw Error(d.error||r.status);status.textContent='Проверяю подключение…';for(let i=0;i<35;i++){await new Promise(x=>setTimeout(x,1000));let q=await(await fetch('/api/setup/status')).json();if(q.candidate_state==='connected'){status.textContent='Подключено. Настройки сохранены; точка настройки отключается.';return}if(q.candidate_state==='failed'){status.textContent='Не удалось подключиться. Старые настройки сохранены. Проверьте пароль.';return}}status.textContent='Проверка ещё продолжается.'}catch(e){status.textContent='Ошибка: '+e.message}};
+</script></main></html>)STARTPAGE";
+
 void setupRoutes() {
+  server.on("/setup", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if(!apMode){request->redirect("/");return;}
+    request->send_P(200,"text/html; charset=utf-8",kSetupPage);
+  });
+  server.on("/api/setup/status", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if(!apMode){request->send(403,"application/json","{}");return;}
+    JsonDocument d; d["candidate_state"]=candidateWifiActive?"connecting":(lastCandidateFailed?"failed":(lastCandidateSucceeded?"connected":"idle"));
+    String out;serializeJson(d,out);request->send(200,"application/json",out);
+  });
+  server.on("/api/setup/scan", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if(!apMode){request->send(403,"application/json","[]");return;}
+    if(wifiScanActive||pendingWifiScan){request->send(202,"application/json","{\\\"scanning\\\":true}");return;}
+    if(lastScanJson.length()){String out=lastScanJson;lastScanJson="";request->send(200,"application/json",out);return;}
+    pendingWifiScan=true;request->send(202,"application/json","{\\\"scanning\\\":true}");
+  });
+  server.on("/api/setup/connect", HTTP_POST,
+    [](AsyncWebServerRequest* request){request->send(400,"application/json","{\\\"error\\\":\\\"missing_body\\\"}");},nullptr,
+    [](AsyncWebServerRequest* request,uint8_t* data,size_t len,size_t index,size_t total){
+      if(!apMode){request->send(403,"application/json","{\\\"error\\\":\\\"setup_mode_inactive\\\"}");return;}
+      if(index!=0||len!=total||total>512)return;
+      JsonDocument d;if(deserializeJson(d,data,len)){request->send(400,"application/json","{\\\"error\\\":\\\"invalid_json\\\"}");return;}
+      String ssid=d["ssid"]|"";String pass=d["password"]|"";ssid.trim();
+      if(!ssid.length()||ssid.length()>32||pass.length()>63||(pass.length()>0&&pass.length()<8)){request->send(400,"application/json","{\\\"error\\\":\\\"invalid_credentials\\\"}");return;}
+      if(!startWifiSaveAndConnect(ssid.c_str(),pass.c_str())){request->send(409,"application/json","{\\\"error\\\":\\\"busy\\\"}");return;}
+      request->send(202,"application/json","{\\\"ok\\\":true}");
+    });
   server.on("/", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if(apMode){request->redirect("/setup");return;}
     if (!requireAuth(request)) return;
     sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
   });
@@ -508,6 +554,7 @@ void setupRoutes() {
   );
 
   server.onNotFound([](AsyncWebServerRequest* request) {
+    if(apMode && request->method()==HTTP_GET){request->redirect("http://192.168.4.1/setup");return;}
     if (!requireAuth(request)) return;
     if (request->method() == HTTP_GET) {
       sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
@@ -583,10 +630,11 @@ void loop() {
       candidateWifiActive=true; lastCandidateFailed=false; lastCandidateSucceeded=false; candidateWifiStartedAt=now;
       startAccessPoint(); WiFi.disconnect(false,false); WiFi.mode(WIFI_AP_STA);
       StartEvents::emitConnecting(candidateWifiSsid.c_str(),true);
-      WiFi.begin(candidateWifiSsid.c_str(),candidateWifiPassword.c_str()); wifiConnectStartedAt=now;
+      WiFi.begin(candidateWifiSsid.c_str(),candidateWifiPassword.c_str()); wifiConnectStartedAt=now; wasWifiConnected=false;
       Serial.printf("[NET] Testing new Wi-Fi credentials: %s\\n",candidateWifiSsid.c_str());
     }
   }
+  if(dnsActive) dnsServer.processNextRequest();
   if (rebootAt != 0 && (long)(now - rebootAt) >= 0) {
     ESP.restart();
   }
@@ -650,6 +698,7 @@ void loop() {
   if (connectedNow && !wasWifiConnected) {
     if (apMode) {
       WiFi.softAPdisconnect(true);
+      if(dnsActive){dnsServer.stop();dnsActive=false;}
       WiFi.mode(WIFI_STA);
       apMode = false;
       Serial.println("[NET] STA connected; setup AP stopped");
