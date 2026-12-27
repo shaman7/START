@@ -3,6 +3,7 @@
 #include "project_config.h"
 #include <QRCode.h>
 #include <cstring>
+#include <stdio.h>
 
 namespace TftDisplay { extern Display tft; }
 namespace TftDisplay {
@@ -32,7 +33,7 @@ void drawConnecting(const char* ssid) {
   for(int i=0;i<4;i++){tft.fillCircle(130+i*20,205,5,ACCENT);}
 }
 static void drawQr(const char* ssid,const char* pass) {
-  char payload[280]; size_t n=0;
+  char payload[280];
   const char* fields[2]={ssid?ssid:"",pass?pass:""};
   char escaped[2][129]{};
   for(int f=0;f<2;f++) { size_t e=0; for(size_t i=0;fields[f][i] && e+2<sizeof(escaped[f]);i++) { char c=fields[f][i]; if(c=='\\'||c==';'||c==','||c=='"'||c==':') escaped[f][e++]='\\'; escaped[f][e++]=c; } escaped[f][e]=0; }
