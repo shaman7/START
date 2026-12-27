@@ -1,53 +1,99 @@
-# Проект 18 — START
-Universal ESP32 Firmware + Web Control Center
+# START — ESP32 Firmware Core
 
-**Версия:** 0.4.0  
-**Статус:** укреплённое ядро; требуется сборка и аппаратная проверка.  
-**Профили:** ESP32-C3 Mini и ESP32-2432S028 (CYD).
+**Версия:** 0.5.0  
+**Назначение:** минимальное ядро ESP32 с Wi-Fi provisioning, Web UI, Web OTA и ArduinoOTA.  
+**Профили:** ESP32-C3, ESP32-2432S028 (CYD), ESP32-S3-WROOM-1 N16R8.
 
-## Состав
-- src/main.cpp — Wi-Fi STA/AP manager, HTTP API, OTA, reboot, авторизация.
-- include/project_config.h — общие параметры и проверки конфигурации.
-- include/project_secrets.h.example — пример локальных секретов.
-- data/ — веб-панель и локальный Demo Mode.
-- gzip_assets.py — сжатие web assets перед сборкой.
-- archive_firmware.py — ZIP исходников после успешной компиляции.
+## Состав ядра
 
-## Первичная настройка секретов
-Перед сборкой скопируйте include/project_secrets.h.example в include/project_secrets.h и задайте уникальный пароль точки доступа (минимум 8 символов), имя пользователя HTTP и уникальный пароль HTTP (минимум 12 символов), затем установите START_SECRETS_CONFIGURED в 1. Пока флаг равен 0, сборка намеренно остановится. Файл project_secrets.h исключён из Git. Не публикуйте его и не добавляйте пароли в коммиты. Без этого файла сборка не пройдёт.
+- Wi-Fi STA + Setup AP, хранение до 5 сетей в NVS, восстановление подключения.
+- HTTP Web UI и API с HTTP Basic Authentication.
+- Web OTA через загрузку `.bin` в браузере.
+- ArduinoOTA по локальной сети с отдельным паролем.
+- Device Info: плата, версия, uptime, heap, сеть.
+- Web assets встраиваются в прошивку в gzip-виде.
 
-**Важно:** используется HTTP Basic Authentication. Она защищает от случайного доступа, но не шифрует трафик. Используйте START только в доверенной локальной сети; не публикуйте HTTP-панель и OTA в интернет. Для недоверенной сети требуется HTTPS/VPN.
+В Lean Core не входят MQTT, BLE, ESP-NOW, TFT, датчики и дополнительные сервисы. Для CYD профиль пока использует только базовую ESP32-прошивку; TFT будет отдельным подключаемым модулем.
 
-## Сборка
+## Профили PlatformIO
+
+| Environment | Плата | Flash | OTA |
+|---|---|---:|---|
+| `esp32-c3` | ESP32-C3 DevKit | 4 MB | 2 слота |
+| `esp32-cyd` | ESP32-2432S028 | 4 MB | 2 слота |
+| `esp32-s3` | ESP32-S3-WROOM-1 N16R8 | 16 MB | 2 слота |
+
+Старое имя окружения `esp32-2432s028` сохранено как совместимый alias.
+
+## Секреты
+
+Скопировать `include/project_secrets.h.example` в `include/project_secrets.h` и задать уникальные значения:
+
+- пароль Setup AP — минимум 8 символов;
+- HTTP Basic Auth user/password — пароль минимум 12 символов;
+- ArduinoOTA password — минимум 12 символов;
+- `START_SECRETS_CONFIGURED = 1`.
+
+`project_secrets.h` исключён из Git. Не помещать реальные пароли в коммиты или README.
+
+HTTP Basic Auth не шифрует HTTP-трафик. Не публиковать панель или Web OTA в интернет; использовать только доверенную локальную сеть либо VPN/HTTPS-шлюз.
+
+## Сборка и загрузка
+
+USB:
+
+```bash
 pio run -e esp32-c3
-pio run -e esp32-2432s028
+pio run -e esp32-cyd
+pio run -e esp32-s3
+pio run -e esp32-c3 -t upload
+```
 
-После успешной сборки PlatformIO создаёт archive/START_v0.4.0.zip. Папки .pio, .git, archive и сгенерированные .gz не включаются.
+Web OTA: открыть IP устройства в браузере, авторизоваться и загрузить firmware `.bin`.
 
-## Wi-Fi Manager
-- До 5 сохранённых сетей в NVS.
-- При нескольких сетях выбор лучшей по RSSI выполняется асинхронным сканированием.
-- При отсутствии подключения поднимается резервная AP.
-- При активной AP устройство периодически сканирует сохранённые сети и восстанавливает STA.
-- После успешного STA-подключения резервная AP отключается.
-- Имя устройства сохраняется в NVS.
+ArduinoOTA через PlatformIO (пароль должен совпадать с `START_ARDUINO_OTA_PASSWORD`):
 
-## HTTP API
-Все HTTP-маршруты, включая UI, assets, API и OTA, требуют HTTP Basic Authentication.
-- GET /api/status — состояние, uptime, heap, RSSI, IP, версия.
-- GET /api/config — безопасные настройки без секретов.
-- POST /api/config — обновление имени устройства.
-- GET /api/wifi/scan — асинхронное сканирование; 202 означает «ещё выполняется», 409 — скан занят выбором сети для подключения.
-- GET /api/wifi/saved, POST /api/wifi, POST /api/wifi/delete — сохранённые сети.
-- POST /api/reboot — отложенная перезагрузка.
-- POST /api/ota — multipart firmware upload.
+macOS/Linux:
+```bash
+export START_ARDUINO_OTA_PASSWORD="your-device-ota-password"
+pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
+```
 
-Статус веб-панель получает через HTTP polling. WebSocket в текущем ядре удалён, поскольку интерфейс его не использует.
+Windows PowerShell:
+```powershell
+$env:START_ARDUINO_OTA_PASSWORD = "your-device-ota-password"
+pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
+```
 
-## Проверки
-- JavaScript syntax: будет проверена отдельно.
-- PlatformIO build: NOT RUN до запуска реальной сборки.
-- ESP32-C3 / CYD hardware: NOT TESTED.
-- OTA и восстановление после потери питания: NOT TESTED.
+Для других плат заменить environment на `esp32-cyd-ota` или `esp32-s3-ota`.
 
-MQTT, BLE, GPIO и датчики остаются будущими подключаемыми модулями и не считаются реализованными в 0.4.0.
+## Первый запуск
+
+1. Создать локальный `include/project_secrets.h`.
+2. Загрузить прошивку по USB.
+3. При отсутствии сохранённой Wi-Fi сети устройство поднимет защищённую AP `START-SETUP`.
+4. Подключиться к AP, открыть `http://192.168.4.1` и войти с HTTP Basic Auth.
+5. Добавить Wi-Fi сеть. После STA-подключения Setup AP отключится.
+6. Web OTA доступен из раздела «Система»; ArduinoOTA активируется автоматически при подключении к STA.
+
+## API
+
+Все маршруты требуют HTTP Basic Authentication.
+
+- `GET /api/status` — состояние, версия, uptime, heap, Wi-Fi, доступность ArduinoOTA.
+- `GET /api/config`, `POST /api/config` — чтение/изменение имени устройства.
+- `GET /api/wifi/scan` — асинхронное сканирование.
+- `GET /api/wifi/saved`, `POST /api/wifi`, `POST /api/wifi/delete` — сохранённые сети.
+- `POST /api/ota` — Web OTA multipart upload.
+- `POST /api/reboot` — перезагрузка.
+
+## Partition layout
+
+Профили используют отдельные таблицы разделов с двумя OTA app slots. Это обязательное условие для безопасного обновления прошивки по OTA. Для 4 MB и 16 MB используются разные CSV.
+
+## Проверки v0.5.0
+
+- CI build ESP32-C3: ожидает результат GitHub Actions.
+- CI build CYD: TFT исключён из Lean Core, чтобы не тянуть несовместимую с текущим ESP-IDF библиотеку в базовый профиль.
+- CI build ESP32-S3 N16R8: добавлен отдельный профиль.
+- Аппаратная проверка и реальное OTA: NOT TESTED до проверки на физических платах.
