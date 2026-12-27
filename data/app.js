@@ -61,7 +61,7 @@
       applyStatus({
         device: 'START-ESP32',
         board: 'PREVIEW',
-        version: '0.5.0',
+        version: '0.7.0',
         uptime_ms: 120000,
         heap_free: 234 * 1024,
         wifi_connected: false,
