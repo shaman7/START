@@ -1,23 +1,12 @@
-# CHANGELOG
+# Changelog
 
-## 0.9.0 — START Base Settings — 2026-12-27
-- Добавлена страница настроек TFT: яркость и ориентация.
-- Яркость подсветки CYD управляется PWM на GPIO21 и применяется без перезагрузки.
-- Ориентация дисплея сохраняется в NVS и применяется после автоматической перезагрузки.
-- Расширен API конфигурации и статуса диагностикой ESP32, RAM и Flash.
-- Веб-интерфейс дополнен компактной мобильной страницей дисплея и системной диагностикой.
-- Сохранены Wi-Fi, Recovery, Web OTA, ArduinoOTA и открытый режим отладки без пароля.
-- BLE, MQTT и батарейные функции оставлены подключаемыми модулями; не добавлены фиктивные элементы управления.
-- PlatformIO build и аппаратная проверка не заявляются до фактического теста.
+## 0.9.1 — Web UI redesign (2026-12-27)
+- Reworked the START web interface using the compact ESP-Start v0.5.1 visual direction.
+- Reorganized navigation into Overview, Modules, Service and Settings.
+- Added settings groups inspired by BMS-CYD: Network, TFT, System, Interface and Help.
+- Connected Wi-Fi scan/save/delete, device configuration, TFT settings, OTA and reboot to existing START API endpoints.
+- Added live device diagnostics and explicit module availability states; BLE/MQTT remain unavailable until real modules are enabled.
+- Corrected the fallback firmware version to 0.9.1.
+- Browser-session activity log is explicitly distinguished from the ESP32 serial log.
 
-## 0.8.3 — START SEED — 2026-12-27
-- Оставлена одна целевая плата: ESP32-2432S028 CYD 320×240.
-- Удалены из PlatformIO профили ESP32-C3, ESP32-S3, алиас платы и отдельные OTA environments.
-- Оставлен один environment: `esp32-cyd`.
-- Setup AP открытая; Web UI, API, Web OTA и ArduinoOTA доступны без авторизации.
-- Удалена необходимость в `project_secrets.h`.
-
-## 0.8.2
-- Временная отладочная конфигурация с открытой Setup AP и отключённой авторизацией.
-- Удалена обязательная генерация локальных секретов.
-- Исправлен subtype раздела LittleFS для закреплённого CYD toolchain.
+Validation: PlatformIO build and physical CYD test not run.
