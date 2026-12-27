@@ -122,7 +122,7 @@ pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
 
 ## API
 
-Панель и рабочие API требуют HTTP Basic Authentication. Только во время активного Setup AP доступны ограниченные provisioning-маршруты без Basic Auth; доступ к ним защищён уникальным WPA2-паролем точки настройки.
+Панель и рабочие API требуют HTTP Basic Authentication. Ограниченные provisioning-маршруты без Basic Auth принимают запросы только от клиентов в подсети Setup AP (проверяется адрес клиента относительно AP subnet); запросы через STA/LAN отклоняются даже при активном режиме AP+STA. Сам доступ к точке настройки защищён уникальным WPA2-паролем. Сборка также отклоняет нетронутые example-секреты; при ошибке SHA-256 derivation Setup AP не запускается с резервным общим паролем.
 
 - `GET /api/status` — состояние, версия, uptime, heap, Wi-Fi, `recovery_mode`, счётчик аварийных запусков, отдельный статус внешней TCP-проверки доступности интернета и доступность ArduinoOTA.
 - `GET /api/setup/status`, `GET /api/setup/scan`, `POST /api/setup/connect` — ограниченный Setup AP provisioning API; доступен только пока активна Setup AP.
