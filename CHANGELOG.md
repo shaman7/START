@@ -1,6 +1,8 @@
 # CHANGELOG
 
 ## Unreleased
+- CI build matrix temporarily limited to `esp32-cyd` while CYD display orientation is being validated; C3/S3 builds are paused.
+- CI-generated test firmware web UI credentials set to `admin` / `admin` as requested (change before exposing the device beyond a trusted local network).
 - CYD TFT backend switched from LovyanGFX to the known-good TFT_eSPI profile from BMS-CYD: ILI9341_2, 320x240, pins 13/14/15/2, 27 MHz.
 - TFT_eSPI setup is defined by CYD-only build flags matching BMS-CYD; CYD pins, ILI9341_2, 320x240, fonts and SPI clocks are isolated from C3/S3. CYD uses espressif32@6.6.0 / Arduino-ESP32 2.x for TFT_eSPI 2.5.x compatibility.
 - CYD touch input uses the BMS-CYD calibrated XPT2046 bit-bang protocol on GPIO 25/32/39/33/36.
