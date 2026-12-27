@@ -1,7 +1,7 @@
 #include "ui_wifi_kb.h"
 #include "tft_config.h"
 #include <cstring>
-extern TftDisplay::Display tft;
+namespace TftDisplay { extern Display tft; }
 namespace TftDisplay {
 bool buildWifiQrPayload(const char* ssid,const char* password,char* out,size_t cap) {
   if(!ssid||!password||!out||cap<8) return false;
