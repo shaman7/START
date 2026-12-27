@@ -1,5 +1,7 @@
 # CHANGELOG
 
+## Unreleased
+- Заменена несовместимая `ricmoo/QRCode` на встроенную библиотеку Nayuki QR Code generator (C, MIT); QR-код ограничен версией 13 для Wi-Fi Setup payload.
 ## 0.6.0 — 2026-12-27
 - Добавлен публичный `start_wifi_service.h`: очередь сохранения/подключения Wi-Fi, очистка сетей, запуск Setup AP без удаления credentials и чтение состояния.
 - Добавлен подключаемый модуль `tft_display` только для `esp32-cyd`: LovyanGFX, XPT2046, QR Setup AP, асинхронный поиск сетей и экранная клавиатура.
