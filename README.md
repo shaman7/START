@@ -43,7 +43,7 @@ Setup AP всегда работает в режиме `WIFI_AP_STA`, в том 
 - SPI: 27 MHz запись / 20 MHz чтение.
 - XPT2046: CS=33, IRQ=36, CLK=25, MOSI=32, MISO=39; bit-bang чтение и калибровка перенесены из BMS-CYD.
 
-Настройка TFT_eSPI изолирована в `modules/tft_display/User_Setup.h` и подключается через `TFT_ESPI_USER_SETUP_PATH` только в environment `esp32-cyd`. Она не меняет конфигурацию C3/S3.
+Настройки TFT_eSPI задаются build flags только в environment `esp32-cyd` и повторяют рабочую конфигурацию BMS-CYD. Для CYD закреплена платформа `espressif32@6.6.0` (Arduino-ESP32 2.x), поскольку TFT_eSPI 2.5.x использует старые определения SPI Host; C3/S3 остаются на общей платформе проекта.
 
 Сохранены QR Setup AP, список сетей, асинхронное сканирование и экранная клавиатура. QR generator — встроенный Nayuki QR Code generator (C, MIT). Core использует только Event API и `start_wifi_service.h`; пароль AP не выводится в Serial.
 
