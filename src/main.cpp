@@ -22,6 +22,7 @@ String setupApPassword;
 bool candidateWifiActive=false;
 String candidateWifiSsid,candidateWifiPassword;
 unsigned long candidateWifiStartedAt=0;
+unsigned long candidateWifiSuccessAt=0;
 bool lastCandidateFailed=false,lastCandidateSucceeded=false;
 bool internetChecked=false,internetConnected=false;
 unsigned long lastInternetProbeAt=0;
@@ -77,7 +78,7 @@ bool startWifiSaveAndConnect(const char* ssid, const char* password) {
   if (ssidLen == 0 || ssidLen > 32 || passLen > 63 ||
       (passLen > 0 && passLen < 8)) return false;
   portENTER_CRITICAL(&wifiServiceMux);
-  if (wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
+  if (candidateWifiActive || wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
     portEXIT_CRITICAL(&wifiServiceMux);
     return false;
   }
@@ -692,11 +693,11 @@ void loop() {
   }
   const bool connectedNow = (WiFi.status() == WL_CONNECTED);
   if(connectedNow && candidateWifiActive){
-    upsertSavedWifi(candidateWifiSsid,candidateWifiPassword); candidateWifiActive=false; candidateWifiPassword=""; lastCandidateSucceeded=true;
+    upsertSavedWifi(candidateWifiSsid,candidateWifiPassword); candidateWifiActive=false; candidateWifiPassword=""; lastCandidateSucceeded=true; candidateWifiSuccessAt=now;
     Serial.println("[NET] New Wi-Fi credentials verified and saved");
   }
   if (connectedNow && !wasWifiConnected) {
-    if (apMode) {
+    if (apMode && !lastCandidateSucceeded) {
       WiFi.softAPdisconnect(true);
       if(dnsActive){dnsServer.stop();dnsActive=false;}
       WiFi.mode(WIFI_STA);
@@ -719,6 +720,10 @@ void loop() {
   if (!apMode && WiFi.status() != WL_CONNECTED &&
       (now - wifiConnectStartedAt) >= 30000UL) {
     startAccessPoint();
+  }
+  if(apMode && lastCandidateSucceeded && now-candidateWifiSuccessAt>=5000UL){
+    WiFi.softAPdisconnect(true); if(dnsActive){dnsServer.stop();dnsActive=false;}
+    WiFi.mode(WIFI_STA); apMode=false; Serial.println("[NET] Setup AP stopped after provisioning confirmation window");
   }
   if (apMode && savedWifiCount > 0 && !wifiScanActive &&
       (now - lastApRetryAt) >= START_WIFI_RETRY_MS) {
