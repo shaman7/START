@@ -1,6 +1,8 @@
 #include <Arduino.h>
 #include <string.h>
 #include <WiFi.h>
+#include <WiFiClient.h>
+#include <mbedtls/md.h>
 #include <ArduinoOTA.h>
 #include <Preferences.h>
 #include <AsyncTCP.h>
@@ -13,6 +15,13 @@
 
 AsyncWebServer server(START_HTTP_PORT);
 Preferences prefs;
+String setupApPassword;
+bool candidateWifiActive=false;
+String candidateWifiSsid,candidateWifiPassword;
+unsigned long candidateWifiStartedAt=0;
+bool lastCandidateFailed=false,lastCandidateSucceeded=false;
+bool internetChecked=false,internetConnected=false;
+unsigned long lastInternetProbeAt=0;
 unsigned long lastWifiAttempt = 0;
 unsigned long wifiConnectStartedAt = 0;
 unsigned long rebootAt = 0;
@@ -42,6 +51,16 @@ size_t savedWifiCount = 0;
 String deviceName = START_DEVICE_NAME;
 String wifiSsid = START_WIFI_SSID;
 String wifiPassword = START_WIFI_PASSWORD;
+
+String makeDeviceApPassword() {
+  uint8_t mac[6]={}; WiFi.macAddress(mac);
+  char input[96]; snprintf(input,sizeof(input),"%s:%02X%02X%02X%02X%02X%02X",START_AP_PASSWORD,mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);
+  uint8_t digest[32]={}; const mbedtls_md_info_t* md=mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  if(!md || mbedtls_md(md,reinterpret_cast<const unsigned char*>(input),strlen(input),digest)!=0) return String(START_AP_PASSWORD);
+  static const char hex[]="0123456789ABCDEF"; char out[21]={};
+  for(size_t i=0;i<10;i++){out[i*2]=hex[digest[i]>>4];out[i*2+1]=hex[digest[i]&0x0F];}
+  return String(out);
+}
 
 // Browser Builder may generate this function to register enabled modules.
 // Core stays independent from concrete module names and implementations.
@@ -198,7 +217,12 @@ String statusJson() {
   doc["uptime_ms"] = millis();
   doc["heap_free"] = ESP.getFreeHeap();
   doc["wifi_connected"] = WiFi.status() == WL_CONNECTED;
-  doc["wifi_mode"] = apMode ? "AP" : "STA";
+  doc["wifi_mode"] = apMode ? (WiFi.status() == WL_CONNECTED ? "AP+STA" : "SETUP_AP") : "STA";
+  doc["setup_mode"] = apMode;
+  doc["internet_checked"] = internetChecked;
+  doc["internet_connected"] = internetConnected;
+  doc["internet_state"] = !internetChecked ? "unknown" : (internetConnected ? "online" : "local_only");
+  doc["wifi_candidate_state"] = candidateWifiActive ? "connecting" : (lastCandidateFailed ? "failed" : (lastCandidateSucceeded ? "connected" : "idle"));
   doc["ssid"] = apMode ? START_AP_SSID : WiFi.SSID();
   doc["ip"] = ipAddress();
   doc["rssi"] = (!apMode && WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0;
@@ -234,15 +258,17 @@ void beginArduinoOta() {
 
 void startAccessPoint() {
   // Setup AP всегда работает в AP+STA: сканирование не отключает точку доступа.
+  if(setupApPassword.length()==0) setupApPassword=makeDeviceApPassword();
   WiFi.mode(WIFI_AP_STA);
-  const bool apStarted = WiFi.softAP(START_AP_SSID, START_AP_PASSWORD);
+  const bool apStarted = WiFi.softAP(START_AP_SSID, setupApPassword.c_str());
   apMode = apStarted;
   lastApRetryAt = millis();
   wifiConnectStartedAt = lastApRetryAt;
 
   if (apStarted) {
     const String apIp = WiFi.softAPIP().toString();
-    StartEvents::emitApStarted(START_AP_SSID, START_AP_PASSWORD, apIp.c_str());
+    StartEvents::emitApStarted(START_AP_SSID, setupApPassword.c_str(), apIp.c_str());
+    Serial.printf("[NET] Setup AP password: %s\\n", setupApPassword.c_str());
     Serial.printf("[NET] Setup AP: %s at %s\n", START_AP_SSID, apIp.c_str());
   } else {
     Serial.println("[NET] ERROR: Setup AP failed");
@@ -552,8 +578,14 @@ void loop() {
       StartEvents::emitApStarted(START_AP_SSID, START_AP_PASSWORD, apIp.c_str());
     }
   } else if (applyWifiRequest) {
-    upsertSavedWifi(String(requestedSsid), String(requestedPassword));
-    pendingWifiReconnect = true;
+    if(!candidateWifiActive){
+      candidateWifiSsid=String(requestedSsid); candidateWifiPassword=String(requestedPassword);
+      candidateWifiActive=true; lastCandidateFailed=false; lastCandidateSucceeded=false; candidateWifiStartedAt=now;
+      startAccessPoint(); WiFi.disconnect(false,false); WiFi.mode(WIFI_AP_STA);
+      StartEvents::emitConnecting(candidateWifiSsid.c_str(),true);
+      WiFi.begin(candidateWifiSsid.c_str(),candidateWifiPassword.c_str()); wifiConnectStartedAt=now;
+      Serial.printf("[NET] Testing new Wi-Fi credentials: %s\\n",candidateWifiSsid.c_str());
+    }
   }
   if (rebootAt != 0 && (long)(now - rebootAt) >= 0) {
     ESP.restart();
@@ -611,6 +643,10 @@ void loop() {
     }
   }
   const bool connectedNow = (WiFi.status() == WL_CONNECTED);
+  if(connectedNow && candidateWifiActive){
+    upsertSavedWifi(candidateWifiSsid,candidateWifiPassword); candidateWifiActive=false; candidateWifiPassword=""; lastCandidateSucceeded=true;
+    Serial.println("[NET] New Wi-Fi credentials verified and saved");
+  }
   if (connectedNow && !wasWifiConnected) {
     if (apMode) {
       WiFi.softAPdisconnect(true);
@@ -626,6 +662,11 @@ void loop() {
     wasWifiConnected = false;
     StartEvents::emitDisconnected(wifiSsid.c_str());
   }
+  if(candidateWifiActive && now-candidateWifiStartedAt>=25000UL){
+    candidateWifiActive=false; candidateWifiPassword=""; lastCandidateFailed=true;
+    Serial.println("[NET] Candidate credentials failed; previous credentials retained");
+    if(savedWifiCount>0){wifiSsid=savedWifi[0].ssid;wifiPassword=savedWifi[0].pass;WiFi.disconnect(false,false);WiFi.mode(WIFI_AP_STA);StartEvents::emitConnecting(wifiSsid.c_str(),true);WiFi.begin(wifiSsid.c_str(),wifiPassword.c_str());wifiConnectStartedAt=now;lastApRetryAt=now;}
+  }
   if (!apMode && WiFi.status() != WL_CONNECTED &&
       (now - wifiConnectStartedAt) >= 30000UL) {
     startAccessPoint();
@@ -635,6 +676,10 @@ void loop() {
     lastApRetryAt = now;
     startWifiScan(true);
   }
+  if(WiFi.status()==WL_CONNECTED && (!internetChecked || now-lastInternetProbeAt>=60000UL)){
+    lastInternetProbeAt=now; internetChecked=true; WiFiClient probe; probe.setTimeout(1200);
+    internetConnected=probe.connect("1.1.1.1",80,1200); probe.stop();
+  } else if(WiFi.status()!=WL_CONNECTED){internetConnected=false;internetChecked=true;}
   if (!apMode && WiFi.status() != WL_CONNECTED &&
       now - lastWifiAttempt >= START_WIFI_RETRY_MS) {
     lastWifiAttempt = now;
