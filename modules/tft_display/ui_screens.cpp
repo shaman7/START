@@ -21,7 +21,8 @@ void drawSplash() {
   tft.fillScreen(BG); tft.fillRoundRect(56,45,208,130,18,PANEL);
   tft.setTextColor(ACCENT,BG); tft.setTextSize(4); tft.setCursor(105,72); tft.print("START");
   tft.setTextColor(WHITE,BG); tft.setTextSize(2); tft.setCursor(82,132); tft.print("Firmware Builder");
-  tft.setTextSize(1); tft.setCursor(116,190); tft.print("CYD 320 x 240");\n  tft.setCursor(125,207); tft.print("v" START_FIRMWARE_VERSION);
+  tft.setTextSize(1); tft.setCursor(116,190); tft.print("CYD 320 x 240");
+  tft.setCursor(125,207); tft.print("v" START_FIRMWARE_VERSION);
 }
 void drawConnecting(const char* ssid) {
   header("START / CONNECTING"); tft.setTextColor(WHITE,BG); tft.setTextSize(2);
