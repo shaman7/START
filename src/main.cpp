@@ -157,6 +157,7 @@ String makeDeviceApPassword() {
 // Browser Builder may generate this function to register enabled modules.
 // Core stays independent from concrete module names and implementations.
 extern void startRegisterModules() __attribute__((weak));
+extern void startRegisterRecoveryModules() __attribute__((weak));
 
 // Узкий thread-safe вход для модулей: запросы применяются в основном loop().
 bool startWifiSaveAndConnect(const char* ssid, const char* password) {
@@ -713,7 +714,11 @@ void setup() {
   Serial.println("\n[START] Universal ESP starter boot");
   beginBootGuard();
   beginTaskWatchdog();
-  if (!recoveryMode && startRegisterModules) startRegisterModules();
+  if (recoveryMode) {
+    if (startRegisterRecoveryModules) startRegisterRecoveryModules();
+  } else if (startRegisterModules) {
+    startRegisterModules();
+  }
   StartEvents::emitBoot();
 
   prefs.begin("start", false);
