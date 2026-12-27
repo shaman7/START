@@ -14,6 +14,7 @@
 #ifndef START_ENABLE_TFT_DISPLAY
 #define START_ENABLE_TFT_DISPLAY 0
 #endif
+static_assert(START_SECRETS_CONFIGURED == 1, "Set START_SECRETS_CONFIGURED to 1 after changing local secrets");
 static_assert(sizeof(START_AP_PASSWORD) >= 9, "START_AP_PASSWORD must contain at least 8 characters");
 static_assert(sizeof(START_AUTH_USER) > 1, "START_AUTH_USER must not be empty");
 static_assert(sizeof(START_AUTH_PASSWORD) >= 13, "START_AUTH_PASSWORD must contain at least 12 characters");
