@@ -1,155 +1,61 @@
-# START — ESP32 Firmware Core
+# START SEED
 
-**Версия:** 0.8.2  
-**Назначение:** минимальное ядро ESP32 с Wi-Fi provisioning, Web UI, Web OTA и ArduinoOTA.  
-**Профили:** ESP32-C3, ESP32-2432S028 (CYD), ESP32-S3-WROOM-1 N16R8.
+**Версия:** 0.8.3  
+**Плата:** ESP32-2432S028 CYD, дисплей ILI9341 320×240  
+**Назначение:** минимальная базовая прошивка для дальнейшего развития проектов на CYD.
 
-## Состав ядра
+## Состав
 
-- Wi-Fi STA + Setup AP, хранение до 5 сетей в NVS, восстановление подключения.
-- HTTP Web UI и API без авторизации в текущей отладочной версии.
-- Web OTA через загрузку `.bin` в браузере.
-- ArduinoOTA по локальной сети без пароля в текущей отладочной версии.
-- Device Info: плата, версия, uptime, heap, сеть и отдельная проверка внешней доступности.
-- Recovery Mode после трёх подряд аварийных перезапусков (watchdog/panic/brownout); необязательные модули в этом режиме не запускаются.
-- Web assets встраиваются в прошивку в gzip-виде.
+- Один профиль PlatformIO: `esp32-cyd`.
+- TFT_eSPI: ILI9341, 320×240, landscape.
+- Сенсор XPT2046 с профилем CYD.
+- Wi-Fi STA и открытая точка настройки `START-SEED`.
+- Web UI, API и Web OTA без авторизации.
+- ArduinoOTA без пароля.
+- Recovery Mode и базовая информация об устройстве.
+- Нет профилей C3/S3 и нет дополнительных плат.
 
-В Lean Core не входят MQTT, BLE, ESP-NOW и датчики. Для `esp32-cyd` доступен отдельный `tft_display` module с TFT_eSPI, QR Setup AP и экранным Wi-Fi provisioning. Модуль не компилируется для C3/S3.
-
-## State Machine и события модулей
-
-Ядро публикует события жизненного цикла через `include/start_events.h`:
-
-- `onBoot` — запуск ядра;
-- `onConnecting` — начало подключения к SSID;
-- `onApStarted` — Setup AP поднята; доступны SSID, пустой пароль (открытая AP) и IP;
-- `onConnected` — STA подключилась; доступны SSID и IP;
-- `onDisconnected` — потеря STA;
-- `onStateChanged` — любое изменение состояния.
-
-Состояния Wi-Fi: `UNKNOWN`, `BOOT`, `CONNECTING`, `AP_MODE`, `AP_STA_CONNECTING`, `CONNECTED`, `DISCONNECTED`. Recovery Mode — отдельное состояние загрузки Core, а не разновидность Wi-Fi provisioning.
-
-Модули подписываются через `StartEvents::subscribe()`. Реестр фиксированный (до 8 подписчиков), без динамического выделения памяти. Callbacks синхронные; строки события действительны только во время callback. Событие Setup AP передаёт пустую строку пароля: точка открытая.
-
-Browser Builder может сгенерировать `startRegisterModules()`. Ядро вызывает этот слабый hook до события `onBoot`; функция регистрирует callbacks включённых модулей. Если hook не определён, Core работает самостоятельно. Конкретные модули и их библиотеки не подключаются напрямую из `main.cpp`.
-
-Setup AP всегда работает в режиме `WIFI_AP_STA`, в том числе при первом запуске без сохранённых сетей. Когда одновременно активны AP и попытка STA-подключения, State Machine отражает это отдельным состоянием `AP_STA_CONNECTING`. Это сохраняет точку доступа для телефона и позволяет модулю выполнять Wi-Fi scan параллельно с AP.
-
-### TFT для CYD
-
-Модуль `modules/tft_display` подключается только в профиле `esp32-cyd`. Дисплейный backend использует тот же TFT_eSPI профиль, что и рабочий проект BMS-CYD:
-
-- Контроллер ILI9341_2, геометрия 320×240, landscape rotation 1.
-- TFT: MOSI=13, SCLK=14, CS=15, DC=2, RST=-1, подсветка GPIO21.
-- SPI: 27 MHz запись / 20 MHz чтение.
-- XPT2046: CS=33, IRQ=36, CLK=25, MOSI=32, MISO=39; bit-bang чтение и калибровка перенесены из BMS-CYD.
-
-Настройки TFT_eSPI задаются build flags только в environment `esp32-cyd` и повторяют рабочую конфигурацию BMS-CYD. Для CYD закреплена платформа `espressif32@6.6.0` (Arduino-ESP32 2.x), поскольку TFT_eSPI 2.5.x использует старые определения SPI Host; C3/S3 остаются на общей платформе проекта.
-
-Setup AP открытая, без WPA2-пароля. QR generator — встроенный Nayuki QR Code generator (C, MIT). Core использует только Event API и `start_wifi_service.h`.
-
-**Аппаратная проверка этой ревизии ещё не выполнена.** Профиль перенесён из рабочего BMS-CYD, но ориентацию, изображение и touch необходимо подтвердить на физической CYD. Платы с ST7789 требуют отдельного профиля.
-
-## Режимы запуска
-
-- **Setup Mode:** первый запуск без сохранённых сетей или восстановление связи; открытая точка `START-SETUP`, captive DNS и страница настройки.
-- **Normal Mode:** обычное подключение STA, открытые Web UI/API, Web OTA и ArduinoOTA без пароля.
-- **Recovery Mode:** после трёх подряд reset-причин watchdog/panic/brownout. Core не запускает подключение к сохранённой STA и пропускает регистрацию обычных функциональных модулей. Если плата поддерживает recovery-safe display hook, загружается только экран восстановления: на CYD он показывает QR открытой Setup AP. Доступна открытая точка Setup AP и отдельная страница `/recovery` с Web OTA без авторизации и ручным сбросом счётчика для повторной попытки обычного запуска. Успешный обычный запуск помечается через 60 секунд стабильной работы.
-
-Для обнаружения зависания основного loop включён task watchdog. На ESP-IDF 5.x он настраивается на 30 секунд; на CYD-профиле с ESP-IDF 4.x используется timeout, с которым watchdog уже собран в Arduino SDK (API этой версии не позволяет безопасно перенастроить уже инициализированный TWDT). Три последовательных watchdog/panic/brownout reset фиксируются в NVS и защёлкивают Recovery Mode; отключение питания или обычная программная перезагрузка не снимают защёлку. Она сбрасывается только после успешного Web OTA либо явной команды повторного запуска. Recovery Mode не является защитой от всех аппаратных неисправностей: питание и сама плата требуют отдельной диагностики.
-
-## Профили PlatformIO
-
-| Environment | Плата | Flash | OTA |
-|---|---|---:|---|
-| `esp32-c3` | ESP32-C3 DevKit | 4 MB | 2 слота |
-| `esp32-cyd` | ESP32-2432S028 | 4 MB | 2 слота |
-| `esp32-s3` | ESP32-S3-WROOM-1 N16R8 | 16 MB | 2 слота |
-
-Старое имя окружения `esp32-2432s028` сохранено как совместимый alias.
-
-## Отладочный доступ v0.8.2
-
-На время отладки парольная защита полностью отключена:
-- Setup AP `START-SETUP` открытая, без WPA2-пароля.
-- Web UI, API, Web OTA и Recovery доступны без HTTP Basic Auth.
-- ArduinoOTA работает без пароля.
-- Файл `project_secrets.h` не нужен; генерация секретов удалена.
-
-**Это временная отладочная конфигурация.** Любой человек в радиусе Wi-Fi сможет подключиться к точке, а любой клиент той же сети — открыть панель и загрузить прошивку. Использовать только в контролируемой локальной среде. Не подключать устройство к общей/публичной сети. Перед эксплуатацией защиту нужно вернуть отдельным согласованным изменением.
-
-Пароль Wi-Fi домашней сети по-прежнему вводится в форме настройки, если нужно подключить плату к роутеру. Он не является паролем START.
-
-## Сборка и загрузка
-
-USB:
+## Сборка
 
 ```bash
-pio run -e esp32-c3
 pio run -e esp32-cyd
-pio run -e esp32-s3
-pio run -e esp32-c3 -t upload
 ```
 
-Web OTA: открыть IP устройства в браузере и загрузить firmware `.bin` (отладочная версия без авторизации).
-
-ArduinoOTA в отладочной версии работает без пароля:
+Загрузка по USB:
 
 ```bash
-pio run -e esp32-cyd-ota -t upload --upload-port 192.168.1.50
+pio run -e esp32-cyd -t upload
+```
+
+Монитор порта:
+
+```bash
+pio device monitor -b 115200
 ```
 
 ## Первый запуск
 
-1. Загрузить прошивку по USB.
-2. При отсутствии сохранённой Wi-Fi сети устройство поднимет открытую точку `START-SETUP` без пароля.
-3. Подключиться к ней и открыть `http://192.168.4.1/setup`.
-4. Ввести SSID и пароль домашней Wi-Fi сети. START проверит подключение и сохранит данные только после успеха.
-5. Web UI, API и Web OTA доступны без авторизации; ArduinoOTA также без пароля.
+1. Загрузить прошивку на CYD.
+2. Подключиться к открытой точке `START-SEED`.
+3. Открыть `http://192.168.4.1`.
+4. Веб-интерфейс и OTA не требуют входа или пароля.
 
-## API
+**Примечание о Wi-Fi:** пароль домашнего роутера может потребоваться только если подключаем CYD к защищённой сети. Это не пароль START и не защита веб-панели. Сама точка настройки открытая.
 
-В отладочной версии HTTP Basic Authentication отключена. Provisioning-маршруты настройки Wi-Fi по-прежнему ограничены клиентами Setup AP; рабочие API и OTA открыты без авторизации.
+## Аппаратный профиль CYD
 
-- `GET /api/status` — состояние, версия, uptime, heap, Wi-Fi, `recovery_mode`, счётчик аварийных запусков, отдельный статус внешней TCP-проверки доступности интернета и доступность ArduinoOTA.
-- `GET /api/setup/status`, `GET /api/setup/scan`, `POST /api/setup/connect` — ограниченный Setup AP provisioning API; доступен только пока активна Setup AP.
-- `GET /api/config`, `POST /api/config` — чтение/изменение имени устройства.
-- `GET /api/wifi/scan` — асинхронное сканирование.
-- `GET /api/wifi/saved`, `POST /api/wifi`, `POST /api/wifi/delete` — сохранённые сети.
-- `POST /api/ota` — Web OTA multipart upload.
-- `POST /api/reboot` — перезагрузка.
-- `GET /recovery`, `POST /api/recovery/retry` — страница и сброс счётчика Recovery Mode без авторизации; доступны только при активном Recovery Mode.
+| Узел | Настройка |
+|---|---|
+| TFT | ILI9341, 320×240 |
+| MOSI / SCLK | GPIO13 / GPIO14 |
+| CS / DC / RST | GPIO15 / GPIO2 / -1 |
+| Backlight | GPIO21 |
+| SPI | 27 MHz |
+| Touch | XPT2046, CS33, IRQ36, CLK25, MOSI32, MISO39 |
 
-## Partition layout
+## Статус проверки
 
-Профили используют отдельные таблицы разделов с двумя OTA app slots. Это обязательное условие для безопасного обновления прошивки по OTA. Для 4 MB и 16 MB используются разные CSV.
-
-## Проверки v0.8.2
-
-- Source review: password/authentication paths removed from debug build.
-- Host compile and behavior test for the event dispatcher (GNU C++11): PASS.
-- GitHub Actions: ручной запуск; матрица C3/CYD/S3. Автоматический запуск и публикация firmware artifacts отключены.
-- PlatformIO build for this revision: NOT RUN in this session.
-- Recovery Mode reset-cycle behavior, provisioning rollback and real OTA: NOT TESTED on hardware.
-
-### Hardware acceptance gate — ESP32-C3, CYD and ESP32-S3
-
-Before marking Core complete, run on each physical board:
-
-1. Clean start without saved Wi-Fi credentials; confirm Setup AP is visible at `192.168.4.1`.
-2. While connected to Setup AP, scan nearby networks; confirm AP stays available during scanning.
-3. Save the target network; confirm STA connects, Setup AP shuts down, and the device reconnects after reboot.
-4. Upload a firmware image using Web OTA; confirm reboot, new version, and normal startup.
-5. Upload another firmware image using ArduinoOTA; confirm reboot and normal startup.
-6. Repeat updates to confirm OTA slot switching and rollback metadata behave correctly.
-7. Record final `.bin` size. Each 4 MB app slot is `0x1D0000` bytes (1.8125 MiB); the firmware must remain below that limit with margin.
-
-Record board, firmware SHA/version, upload method, slot/binary size and result. Do not mark hardware verified from CI alone.
-
-
-### TFT module acceptance
-
-- CI builds C3/S3 without TFT libraries; CYD build includes `tft_display`.
-- QR encoding and touch interaction require physical CYD + smartphone validation.
-- Wi-Fi scan is asynchronous; AP is not explicitly disabled. Radio airtime can briefly increase latency.
-- RUNNING screen has a Wi-Fi shortcut that starts Setup AP without deleting saved credentials.
+- Исходники подготовлены под единственную плату CYD.
+- PlatformIO build: **NOT RUN**.
+- Проверка на физической CYD: **PENDING**.
+- Ориентация TFT, изображение и touch требуют проверки на плате.
