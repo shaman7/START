@@ -1,6 +1,9 @@
 #include "display_tft.h"
 
-#if START_ENABLE_TFT_DISPLAY
+// Legacy status-only TFT renderer. The START v0.6 CYD UI is implemented by
+// modules/tft_display and uses LovyanGFX; keep this older TFT_eSPI renderer
+// opt-in so it cannot be pulled into the CYD build accidentally.
+#if defined(START_ENABLE_LEGACY_TFT_STATUS) && START_ENABLE_LEGACY_TFT_STATUS
 #include <TFT_eSPI.h>
 
 namespace {
@@ -95,5 +98,4 @@ void displayUpdate(const DisplayStatus& st) {
   tft.print("ESP32-2432S028 | START v");
   tft.print(st.version);
 }
-
 #endif
