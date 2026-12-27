@@ -54,7 +54,7 @@ bool startWifiSaveAndConnect(const char* ssid, const char* password) {
   if (ssidLen == 0 || ssidLen > 32 || passLen > 63 ||
       (passLen > 0 && passLen < 8)) return false;
   portENTER_CRITICAL(&wifiServiceMux);
-  if (wifiServiceRequestPending || wifiServiceClearPending) {
+  if (wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
     portEXIT_CRITICAL(&wifiServiceMux);
     return false;
   }
@@ -224,13 +224,11 @@ void beginArduinoOta() {
   ArduinoOTA.onStart([]() { Serial.println("[OTA] ArduinoOTA update started"); });
   ArduinoOTA.onEnd([]() { Serial.println("[OTA] ArduinoOTA update complete"); });
   ArduinoOTA.onError([](ota_error_t error) {
-    Serial.printf("[OTA] ArduinoOTA error: %u
-", static_cast<unsigned>(error));
+    Serial.printf("[OTA] ArduinoOTA error: %u\\n", static_cast<unsigned>(error));
   });
   ArduinoOTA.begin();
   arduinoOtaStarted = true;
-  Serial.printf("[OTA] ArduinoOTA ready: %s
-", deviceName.c_str());
+  Serial.printf("[OTA] ArduinoOTA ready: %s\\n", deviceName.c_str());
 }
 
 void startAccessPoint() {
@@ -244,8 +242,7 @@ void startAccessPoint() {
   if (apStarted) {
     const String apIp = WiFi.softAPIP().toString();
     StartEvents::emitApStarted(START_AP_SSID, START_AP_PASSWORD, apIp.c_str());
-    Serial.printf("[NET] Setup AP: %s at %s
-", START_AP_SSID, apIp.c_str());
+    Serial.printf("[NET] Setup AP: %s at %s\\n", START_AP_SSID, apIp.c_str());
   } else {
     Serial.println("[NET] ERROR: Setup AP failed");
   }
@@ -267,8 +264,7 @@ void beginWifiConnection(size_t index) {
   WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
   lastWifiAttempt = millis();
   wifiConnectStartedAt = lastWifiAttempt;
-  Serial.printf("[NET] Connecting to saved Wi-Fi: %s
-", wifiSsid.c_str());
+  Serial.printf("[NET] Connecting to saved Wi-Fi: %s\\n", wifiSsid.c_str());
 }
 
 void startWifiScan(bool forConnection) {
@@ -276,8 +272,7 @@ void startWifiScan(bool forConnection) {
   scanForConnection = forConnection;
   WiFi.scanDelete();
   const int ret = WiFi.scanNetworks(true, true);
-  Serial.printf("[SCAN] start ret=%d mode=%d
-", ret, static_cast<int>(WiFi.getMode()));
+  Serial.printf("[SCAN] start ret=%d mode=%d\\n", ret, static_cast<int>(WiFi.getMode()));
   wifiScanActive = (ret == WIFI_SCAN_RUNNING || ret >= 0);
   if (!wifiScanActive) {
     if (forConnection && savedWifiCount > 0) beginWifiConnection(0);
@@ -498,8 +493,7 @@ void setupRoutes() {
 void setup() {
   Serial.begin(115200);
   delay(150);
-  Serial.println("
-[START] Universal ESP starter boot");
+  Serial.println("\\n[START] Universal ESP starter boot");
   if (startRegisterModules) startRegisterModules();
   StartEvents::emitBoot();
 
@@ -511,8 +505,7 @@ void setup() {
 
   setupRoutes();
   server.begin();
-  Serial.printf("[HTTP] Server started on port %u
-", START_HTTP_PORT);
+  Serial.printf("[HTTP] Server started on port %u\\n", START_HTTP_PORT);
 }
 
 void loop() {
