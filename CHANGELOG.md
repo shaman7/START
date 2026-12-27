@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 0.5.0 — 2026-12-27
+- Выделено Lean Core: Wi-Fi STA/Setup AP, защищённый Web UI/API, Web OTA и Device Info.
+- Добавлен ArduinoOTA с отдельным локальным паролем; сервис запускается после подключения STA.
+- Добавлены профили ESP32-S3-WROOM-1 N16R8, ESP32-C3 и ESP32-2432S028 CYD.
+- Добавлены dual-slot OTA partition tables для 4 MB и 16 MB Flash.
+- TFT исключён из базового CYD профиля и оставлен для будущего подключаемого модуля.
+- Добавлены отдельные PlatformIO OTA environments с espota upload protocol.
+- Усилена проверка HTTP Basic Auth в body callbacks Wi-Fi и конфигурации.
+- CI расширен на сборку трёх профилей.
+- Добавлен независимый State Machine / Event API: boot, connecting, AP started, connected, disconnected и state changed.
+- Добавлен слабый hook `startRegisterModules()` для регистрации включённых Builder-модулей до события boot.
+- Добавлено отдельное состояние `AP_STA_CONNECTING`, чтобы корректно отражать одновременную работу Setup AP и STA-подключения.
+- Setup AP переведена на `WIFI_AP_STA` и при первом запуске без сохранённых сетей.
+- Удалена прямая зависимость `main.cpp` от TFT API; дисплей должен подписываться на события как отдельный модуль.
+- Зафиксирован кандидат LovyanGFX для будущего CYD TFT-модуля; TFT_eSPI/VSPI_HOST требует отдельной проверки.
+- Аппаратные проверки и реальное OTA по-прежнему не выполнены; остаются обязательным gate перед закрытием Core.
+
 ## 0.4.0 — 2026-12-27
 - Добавлена HTTP Basic-аутентификация для панели, assets, API и OTA; учётные данные вынесены в локальный project_secrets.h (игнорируется Git).
 - Удалён неиспользуемый WebSocket-контракт; статус читается через HTTP polling.
@@ -9,36 +26,17 @@
 - Версия синхронизирована в профилях PlatformIO и веб-оболочке; README обновлён.
 
 ## 0.3.1 — 2026-12-27
-- Сканирование Wi-Fi полностью вынесено из async-обработчика `/api/wifi/scan` в `loop()` (неблокирующий `WiFi.scanNetworks(true, true)` + `lastScanJson`).
-- Добавлены подробные `[SCAN]` логи в UART (`115200`).
-- Веб-панель упрощена до минимального ядра: **Обзор**, **Сеть**, **Система** (удалены демо-заглушки).
-- Название платы (`START_BOARD_NAME`) передаётся динамически через `/api/status` (`ESP32-C3` / `ESP32-2432S028`).
-- Увеличена скорость прошивки `upload_speed = 921600`.
-- Добавлен `archive_firmware.py` — автоматически сохраняет полный ZIP-архив исходников проекта в `archive/START_v<version>.zip` после каждой сборки.
+- Сканирование Wi-Fi вынесено из async-обработчика /api/wifi/scan в loop() (неблокирующий WiFi.scanNetworks(true, true) + lastScanJson).
+- Добавлены подробные [SCAN] логи в UART (115200).
+- Веб-панель упрощена до минимального ядра: Обзор, Сеть, Система.
+- Добавлен автоматический архив исходников после успешной сборки.
 
 ## 0.3.0 — 2026-12-27
-- Добавлено сканирование Wi-Fi сетей (`GET /api/wifi/scan`) и форма настройки SSID/пароля на вкладке **Сеть**.
-- Добавлено хранение до 5 сохранённых Wi-Fi сетей в NVS (`wifi_list`) с автовыбором доступной сети с лучшим RSSI при старте.
-- Добавлены endpoints `GET /api/wifi/saved` и `POST /api/wifi/delete`, а также список сохранённых сетей в веб-панели.
-- В настройки MQTT добавлено поле **Базовый топик** (`shaman/<имя_устройства>`) с автоподстановкой имени устройства.
+- Добавлено сканирование Wi-Fi и хранение до пяти сохранённых сетей в NVS.
 
 ## 0.2.0 — 2026-12-27
-- Добавлено окружение `esp32-2432s028` (CYD — Cheap Yellow Display, ILI9341 320×240 + XPT2046) в `platformio.ini` с параметрами из `BMS-CYD`.
-- Добавлен опциональный модуль дисплея (`src/display_tft.h`, `src/display_tft.cpp`, флаг `START_ENABLE_TFT_DISPLAY`) с неблокирующим выводом режима Wi-Fi, SSID, IP, RSSI, свободного heap, uptime и версии прошивки.
-- В `statusJson()` добавлено поле `display_enabled`.
-- Веб-панель переведена с LittleFS на встраивание в прошивку: добавлен `gzip_assets.py` и `board_build.embed_txtfiles` для `data/index.html.gz`, `data/style.css.gz`, `data/app.js.gz` (папка `data/` сохранена для локального превью).
-
-## 0.1.1 — 2026-12-27
-- Вынесен `ESP.restart()` из обработчиков `ESPAsyncWebServer` (`/api/reboot`, `/api/ota`) в `loop()` через `scheduleReboot()`.
-- Добавлен обработчик `POST /api/config` для обновления `device_name`.
-- Удалён неиспользуемый макрос `START_WS_PORT` из `include/project_config.h`.
-- Исправлен лишний `</div>` в `data/index.html` и дублирующийся обработчик `#toggleWifi` в `data/app.js`.
-- Добавлены проектные правила и навыки (`.agents/rules/start-esp32.md`, `release-version`, `add-module`).
+- Добавлен профиль CYD и опциональный TFT-дисплей.
+- Веб-ресурсы встроены в прошивку в gzip-виде.
 
 ## 0.1.0 — 2026-12-26
-- Создан Проект 18 — START.
-- Добавлен адаптивный браузерный Demo Mode: Overview, Network, Modules, Logs, Settings, Maintenance.
-- Добавлены мобильная шторка, сворачиваемая боковая панель, fullscreen и переключение mobile/desktop preview.
-- Добавлена симуляция Wi-Fi, MQTT, BLE, OTA, reboot и системных событий.
-- Добавлен первый ESP32-C3 PlatformIO каркас: Wi-Fi reconnect, fallback AP, LittleFS, REST API, WebSocket, OTA upload.
-- Секреты не включены в репозиторий; реальные аппаратные испытания не выполнялись.
+- Создан первый ESP32-C3 каркас START и браузерное превью.

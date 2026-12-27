@@ -1,12 +1,13 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <ArduinoOTA.h>
 #include <Preferences.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
 #include <Update.h>
 #include "project_config.h"
-#include "display_tft.h"
+#include "start_events.h"
 
 AsyncWebServer server(START_HTTP_PORT);
 Preferences prefs;
@@ -15,6 +16,8 @@ unsigned long wifiConnectStartedAt = 0;
 unsigned long rebootAt = 0;
 unsigned long lastApRetryAt = 0;
 bool apMode = false;
+bool wasWifiConnected = false;
+bool arduinoOtaStarted = false;
 bool pendingWifiReconnect = false;
 bool pendingWifiScan = false;
 bool wifiScanActive = false;
@@ -31,6 +34,10 @@ size_t savedWifiCount = 0;
 String deviceName = START_DEVICE_NAME;
 String wifiSsid = START_WIFI_SSID;
 String wifiPassword = START_WIFI_PASSWORD;
+
+// Browser Builder may generate this function to register enabled modules.
+// Core stays independent from concrete module names and implementations.
+extern void startRegisterModules() __attribute__((weak));
 
 void loadSavedWifi() {
   savedWifiCount = 0;
@@ -134,6 +141,8 @@ String statusJson() {
   doc["ssid"] = apMode ? START_AP_SSID : WiFi.SSID();
   doc["ip"] = ipAddress();
   doc["rssi"] = (!apMode && WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0;
+  doc["web_ota_enabled"] = true;
+  doc["arduino_ota_ready"] = arduinoOtaStarted;
   doc["mqtt_enabled"] = false;
   doc["ble_enabled"] = false;
   doc["display_enabled"] = (START_ENABLE_TFT_DISPLAY != 0);
@@ -148,16 +157,41 @@ bool requireAuth(AsyncWebServerRequest* request) {
   return false;
 }
 
+void beginArduinoOta() {
+  if (arduinoOtaStarted || WiFi.status() != WL_CONNECTED) return;
+  ArduinoOTA.setHostname(deviceName.c_str());
+  ArduinoOTA.setPassword(START_ARDUINO_OTA_PASSWORD);
+  ArduinoOTA.onStart([]() { Serial.println("[OTA] ArduinoOTA update started"); });
+  ArduinoOTA.onEnd([]() { Serial.println("[OTA] ArduinoOTA update complete"); });
+  ArduinoOTA.onError([](ota_error_t error) {
+    Serial.printf("[OTA] ArduinoOTA error: %u\n", static_cast<unsigned>(error));
+  });
+  ArduinoOTA.begin();
+  arduinoOtaStarted = true;
+  Serial.printf("[OTA] ArduinoOTA ready: %s\n", deviceName.c_str());
+}
+
 void startAccessPoint() {
-  WiFi.mode(savedWifiCount > 0 ? WIFI_AP_STA : WIFI_AP);
-  WiFi.softAP(START_AP_SSID, START_AP_PASSWORD);
+  // Setup AP всегда работает в AP+STA: сканирование не отключает точку доступа.
+  WiFi.mode(WIFI_AP_STA);
+  const bool apStarted = WiFi.softAP(START_AP_SSID, START_AP_PASSWORD);
+  apMode = apStarted;
+  lastApRetryAt = millis();
+  wifiConnectStartedAt = lastApRetryAt;
+
+  if (apStarted) {
+    const String apIp = WiFi.softAPIP().toString();
+    StartEvents::emitApStarted(START_AP_SSID, START_AP_PASSWORD, apIp.c_str());
+    Serial.printf("[NET] Setup AP: %s at %s\n", START_AP_SSID, apIp.c_str());
+  } else {
+    Serial.println("[NET] ERROR: Setup AP failed");
+  }
+
   if (savedWifiCount > 0 && wifiSsid.length() > 0) {
     WiFi.setAutoReconnect(true);
+    StartEvents::emitConnecting(wifiSsid.c_str(), apMode);
     WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
   }
-  apMode = true;
-  lastApRetryAt = millis();
-  Serial.printf("[NET] Setup AP: %s at %s\n", START_AP_SSID, WiFi.softAPIP().toString().c_str());
 }
 
 void beginWifiConnection(size_t index) {
@@ -166,6 +200,7 @@ void beginWifiConnection(size_t index) {
   wifiPassword = savedWifi[index].pass;
   WiFi.mode(apMode ? WIFI_AP_STA : WIFI_STA);
   WiFi.setAutoReconnect(true);
+  StartEvents::emitConnecting(wifiSsid.c_str(), apMode);
   WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
   lastWifiAttempt = millis();
   wifiConnectStartedAt = lastWifiAttempt;
@@ -287,6 +322,7 @@ void setupRoutes() {
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
+      if (!requireAuth(request)) return;
       if (index != 0 || len != total) return;
       JsonDocument doc;
       if (deserializeJson(doc, data, len)) {
@@ -335,6 +371,7 @@ void setupRoutes() {
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
+      if (!requireAuth(request)) return;
       if (index != 0 || len != total) return;
       JsonDocument doc;
       if (deserializeJson(doc, data, len)) {
@@ -397,12 +434,13 @@ void setup() {
   Serial.begin(115200);
   delay(150);
   Serial.println("\n[START] Universal ESP starter boot");
+  if (startRegisterModules) startRegisterModules();
+  StartEvents::emitBoot();
 
   prefs.begin("start", false);
   String savedName = prefs.getString("device", "");
   if (savedName.length() > 0) deviceName = savedName;
   loadSavedWifi();
-  displayInit();
   connectWiFi();
 
   setupRoutes();
@@ -415,6 +453,8 @@ void loop() {
   if (rebootAt != 0 && (long)(now - rebootAt) >= 0) {
     ESP.restart();
   }
+  if (WiFi.status() == WL_CONNECTED && !arduinoOtaStarted) beginArduinoOta();
+  if (arduinoOtaStarted) ArduinoOTA.handle();
   if (pendingWifiReconnect) {
     pendingWifiReconnect = false;
     connectWiFi();
@@ -465,11 +505,21 @@ void loop() {
       if (lastScanJson.length() == 0) lastScanJson = "[]";
     }
   }
-  if (apMode && WiFi.status() == WL_CONNECTED) {
-    WiFi.softAPdisconnect(true);
-    WiFi.mode(WIFI_STA);
-    apMode = false;
-    Serial.println("[NET] STA connected; setup AP stopped");
+  const bool connectedNow = (WiFi.status() == WL_CONNECTED);
+  if (connectedNow && !wasWifiConnected) {
+    if (apMode) {
+      WiFi.softAPdisconnect(true);
+      WiFi.mode(WIFI_STA);
+      apMode = false;
+      Serial.println("[NET] STA connected; setup AP stopped");
+    }
+    wasWifiConnected = true;
+    const String connectedIp = WiFi.localIP().toString();
+    const String connectedSsid = WiFi.SSID();
+    StartEvents::emitConnected(connectedSsid.c_str(), connectedIp.c_str());
+  } else if (!connectedNow && wasWifiConnected) {
+    wasWifiConnected = false;
+    StartEvents::emitDisconnected(wifiSsid.c_str());
   }
   if (!apMode && WiFi.status() != WL_CONNECTED &&
       (now - wifiConnectStartedAt) >= 30000UL) {
@@ -483,20 +533,8 @@ void loop() {
   if (!apMode && WiFi.status() != WL_CONNECTED &&
       now - lastWifiAttempt >= START_WIFI_RETRY_MS) {
     lastWifiAttempt = now;
+    StartEvents::emitConnecting(wifiSsid.c_str(), apMode);
     WiFi.reconnect();
   }
-#if START_ENABLE_TFT_DISPLAY
-  displayUpdate({
-    deviceName,
-    START_FIRMWARE_VERSION,
-    apMode ? "AP" : "STA",
-    apMode ? START_AP_SSID : WiFi.SSID(),
-    ipAddress(),
-    WiFi.status() == WL_CONNECTED,
-    (!apMode && WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0,
-    ESP.getFreeHeap(),
-    now
-  });
-#endif
   delay(5);
 }

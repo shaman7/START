@@ -50,6 +50,8 @@
     $('#ipValue').textContent = d.ip || '—';
     $('#ssidValue').textContent = d.ssid || '—';
     $('#displayFlag').textContent = d.display_enabled ? 'Включён' : 'Выключен';
+    const otaLabel = $('#arduinoOtaStatus');
+    if (otaLabel) otaLabel.textContent = d.arduino_ota_ready ? 'Активен' : 'Ожидание Wi-Fi';
     $('#connectionLabel').textContent = d.wifi_connected ? 'ONLINE' : (d.wifi_mode === 'AP' ? 'AP MODE' : 'OFFLINE');
     $('#sideStatus').textContent = d.ip || (d.wifi_mode || '—');
   }
@@ -59,7 +61,7 @@
       applyStatus({
         device: 'START-ESP32',
         board: 'PREVIEW',
-        version: '0.4.0',
+        version: '0.5.0',
         uptime_ms: 120000,
         heap_free: 234 * 1024,
         wifi_connected: false,
