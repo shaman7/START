@@ -1,6 +1,6 @@
 # START — ESP32 Firmware Core
 
-**Версия:** 0.7.0  
+**Версия:** 0.8.0  
 **Назначение:** минимальное ядро ESP32 с Wi-Fi provisioning, Web UI, Web OTA и ArduinoOTA.  
 **Профили:** ESP32-C3, ESP32-2432S028 (CYD), ESP32-S3-WROOM-1 N16R8.
 
@@ -10,7 +10,8 @@
 - HTTP Web UI и API с HTTP Basic Authentication.
 - Web OTA через загрузку `.bin` в браузере.
 - ArduinoOTA по локальной сети с отдельным паролем.
-- Device Info: плата, версия, uptime, heap, сеть.
+- Device Info: плата, версия, uptime, heap, сеть и отдельная проверка внешней доступности.
+- Recovery Mode после трёх подряд аварийных перезапусков (watchdog/panic/brownout); необязательные модули в этом режиме не запускаются.
 - Web assets встраиваются в прошивку в gzip-виде.
 
 В Lean Core не входят MQTT, BLE, ESP-NOW и датчики. Для `esp32-cyd` доступен отдельный `tft_display` module с TFT_eSPI, QR Setup AP и экранным Wi-Fi provisioning. Модуль не компилируется для C3/S3.
@@ -26,7 +27,7 @@
 - `onDisconnected` — потеря STA;
 - `onStateChanged` — любое изменение состояния.
 
-Состояния: `UNKNOWN`, `BOOT`, `CONNECTING`, `AP_MODE`, `AP_STA_CONNECTING`, `CONNECTED`, `DISCONNECTED`.
+Состояния Wi-Fi: `UNKNOWN`, `BOOT`, `CONNECTING`, `AP_MODE`, `AP_STA_CONNECTING`, `CONNECTED`, `DISCONNECTED`. Recovery Mode — отдельное состояние загрузки Core, а не разновидность Wi-Fi provisioning.
 
 Модули подписываются через `StartEvents::subscribe()`. Реестр фиксированный (до 8 подписчиков), без динамического выделения памяти. Callbacks синхронные; строки события действительны только во время callback. Пароль Setup AP передаётся callback `onApStarted`; его нельзя отдавать через API. Для плат без дисплея пароль выводится в Serial при запуске Setup AP.
 
@@ -48,6 +49,14 @@ Setup AP всегда работает в режиме `WIFI_AP_STA`, в том 
 Setup AP использует уникальный для каждой платы пароль: SHA-256 от локального секрета `START_AP_PASSWORD` и MAC-адреса. Получается 20-символьный hex-пароль, стабильный между перезапусками этой платы. Он показывается на CYD/QR и в Serial для плат без дисплея. Пароль не возвращается через Web API. QR generator — встроенный Nayuki QR Code generator (C, MIT). Core использует только Event API и `start_wifi_service.h`.
 
 **Аппаратная проверка этой ревизии ещё не выполнена.** Профиль перенесён из рабочего BMS-CYD, но ориентацию, изображение и touch необходимо подтвердить на физической CYD. Платы с ST7789 требуют отдельного профиля.
+
+## Режимы запуска
+
+- **Setup Mode:** первый запуск без сохранённых сетей или восстановление связи; защищённая WPA2 точка `START-SETUP`, captive DNS и страница настройки.
+- **Normal Mode:** обычное подключение STA, Web UI/API с Basic Auth, Web OTA и ArduinoOTA.
+- **Recovery Mode:** после трёх подряд reset-причин watchdog/panic/brownout. Core не запускает подключение к сохранённой STA и пропускает регистрацию необязательных модулей. Доступна защищённая точка Setup AP и отдельная страница `/recovery` с авторизованным Web OTA и ручным сбросом счётчика для повторной попытки обычного запуска. Успешный обычный запуск помечается через 60 секунд стабильной работы.
+
+Recovery Mode не является защитой от всех возможных зависаний: он анализирует reset reason, которые сообщает ESP32. Питание и аппаратные неисправности требуют отдельной диагностики.
 
 ## Профили PlatformIO
 
@@ -115,25 +124,27 @@ pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
 
 Панель и рабочие API требуют HTTP Basic Authentication. Только во время активного Setup AP доступны ограниченные provisioning-маршруты без Basic Auth; доступ к ним защищён уникальным WPA2-паролем точки настройки.
 
-- `GET /api/status` — состояние, версия, uptime, heap, Wi-Fi, отдельный статус внешней TCP-проверки доступности интернета, доступность ArduinoOTA.
+- `GET /api/status` — состояние, версия, uptime, heap, Wi-Fi, `recovery_mode`, счётчик аварийных запусков, отдельный статус внешней TCP-проверки доступности интернета и доступность ArduinoOTA.
 - `GET /api/setup/status`, `GET /api/setup/scan`, `POST /api/setup/connect` — ограниченный Setup AP provisioning API; доступен только пока активна Setup AP.
 - `GET /api/config`, `POST /api/config` — чтение/изменение имени устройства.
 - `GET /api/wifi/scan` — асинхронное сканирование.
 - `GET /api/wifi/saved`, `POST /api/wifi`, `POST /api/wifi/delete` — сохранённые сети.
 - `POST /api/ota` — Web OTA multipart upload.
 - `POST /api/reboot` — перезагрузка.
+- `GET /recovery`, `POST /api/recovery/retry` — авторизованная страница и сброс счётчика Recovery Mode; доступны только при активном Recovery Mode.
 
 ## Partition layout
 
 Профили используют отдельные таблицы разделов с двумя OTA app slots. Это обязательное условие для безопасного обновления прошивки по OTA. Для 4 MB и 16 MB используются разные CSV.
 
-## Проверки v0.7.0
+## Проверки v0.8.0
 
 - Host compile and behavior test for the event dispatcher (GNU C++11): PASS.
-- GitHub Actions matrix for ESP32-C3, CYD and ESP32-S3: triggered on PR updates; latest v0.7.0 run is tracked in PR #3.
-- Hardware validation and real OTA: NOT TESTED.
+- GitHub Actions: ручной запуск; матрица C3/CYD/S3. Автоматический запуск и публикация firmware artifacts отключены.
+- PlatformIO build for this revision: NOT RUN in this session.
+- Recovery Mode reset-cycle behavior, provisioning rollback and real OTA: NOT TESTED on hardware.
 
-### Hardware acceptance gate — ESP32-C3 and CYD
+### Hardware acceptance gate — ESP32-C3, CYD and ESP32-S3
 
 Before marking Core complete, run on each physical board:
 
