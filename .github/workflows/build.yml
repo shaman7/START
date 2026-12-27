@@ -43,6 +43,7 @@ jobs:
           cat > include/project_secrets.h <<'EOF'
           #pragma once
           #define START_SECRETS_CONFIGURED 1
+          #define START_ALLOW_WEAK_TEST_CREDENTIALS 1
           #define START_AP_PASSWORD "ci-only-ap-password"
           #define START_AUTH_USER "admin"
           #define START_AUTH_PASSWORD "admin"
