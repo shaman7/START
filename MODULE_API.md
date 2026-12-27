@@ -74,3 +74,12 @@ Setup AP always uses `WIFI_AP_STA`, allowing station scans while the AP remains 
 ## CYD TFT module direction
 
 Implement the future CYD display as an independent module subscribing to the event API. Planned screens: Splash → connecting/status → Setup AP QR → operational dashboard. LovyanGFX is the preferred candidate for the new module. The existing TFT_eSPI prototype is not part of the supported Lean Core and must not be enabled until its ESP-IDF compatibility and CYD pin configuration are separately validated.
+
+
+## Wi-Fi provisioning service
+
+Include `start_wifi_service.h` from a module. `startWifiSaveAndConnect(ssid, password)` validates and queues a request; Core writes credentials to NVS and initiates STA connection from its main loop. Password may be empty for open networks or 8–63 bytes for WPA/WPA2. `startWifiClearAndStartAp()` clears stored networks and starts Setup AP. `startWifiGetState()` returns the last Event API state. These functions do not expose Core storage or internal Wi-Fi variables.
+
+## CYD TFT module
+
+`modules/tft_display/module.json` declares `esp32-cyd` compatibility only. `tftModuleRegister()` subscribes to `StartEvents` and starts a module-owned FreeRTOS task. Event callbacks only copy event data to a queue; display drawing, touch polling and asynchronous Wi-Fi scan run in the module task. QR payload uses Wi-Fi standard escaping. The module never prints AP credentials to Serial.
