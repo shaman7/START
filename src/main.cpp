@@ -91,7 +91,7 @@ bool startWifiSaveAndConnect(const char* ssid, const char* password) {
 
 bool startWifiStartAp() {
   portENTER_CRITICAL(&wifiServiceMux);
-  if (wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
+  if (candidateWifiActive || wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
     portEXIT_CRITICAL(&wifiServiceMux);
     return false;
   }
@@ -470,8 +470,10 @@ void setupRoutes() {
         request->send(400, "application/json", "{\"error\":\"invalid_ssid\"}");
         return;
       }
-      upsertSavedWifi(nextSsid, nextPass);
-      pendingWifiReconnect = true;
+      if (!startWifiSaveAndConnect(nextSsid.c_str(), nextPass.c_str())) {
+        request->send(409, "application/json", "{\\\"error\\\":\\\"busy\\\"}");
+        return;
+      }
       JsonDocument resp;
       resp["ok"] = true;
       resp["ssid"] = wifiSsid;
@@ -618,13 +620,7 @@ void loop() {
     arduinoOtaStarted = false;
     startAccessPoint();
   } else if (startApRequest) {
-    WiFi.mode(WIFI_AP_STA);
-    apMode = WiFi.softAP(START_AP_SSID, START_AP_PASSWORD);
-    lastApRetryAt = millis();
-    if (apMode) {
-      const String apIp = WiFi.softAPIP().toString();
-      StartEvents::emitApStarted(START_AP_SSID, START_AP_PASSWORD, apIp.c_str());
-    }
+    startAccessPoint();
   } else if (applyWifiRequest) {
     if(!candidateWifiActive){
       candidateWifiSsid=String(requestedSsid); candidateWifiPassword=String(requestedPassword);
