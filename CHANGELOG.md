@@ -2,7 +2,7 @@
 
 ## Unreleased
 - CYD TFT backend switched from LovyanGFX to the known-good TFT_eSPI profile from BMS-CYD: ILI9341_2, 320x240, pins 13/14/15/2, 27 MHz.
-- TFT_eSPI setup is isolated in modules/tft_display/User_Setup.h and enabled only for esp32-cyd.
+- TFT_eSPI setup is defined by CYD-only build flags matching BMS-CYD; CYD pins, ILI9341_2, 320x240, fonts and SPI clocks are isolated from C3/S3. CYD uses espressif32@6.6.0 / Arduino-ESP32 2.x for TFT_eSPI 2.5.x compatibility.
 - CYD touch input uses the BMS-CYD calibrated XPT2046 bit-bang protocol on GPIO 25/32/39/33/36.
 - QR generation remains the vendored Nayuki QR Code generator (C, MIT).
 - Physical display, touch and Wi-Fi provisioning validation: PENDING.
