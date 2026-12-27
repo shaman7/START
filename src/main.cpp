@@ -475,9 +475,11 @@ $('connect').onclick=async()=>{let ssid=$('ssid').value.trim(),password=$('pass'
 bool isSetupApClient(AsyncWebServerRequest* request) {
   if (!request || !request->client() || !apMode) return false;
   const IPAddress remoteIp = request->client()->remoteIP();
+  const IPAddress localIp = request->client()->localIP();
   const IPAddress apIp = WiFi.softAPIP();
   const IPAddress subnet = WiFi.softAPSubnetMask();
-  if (apIp == IPAddress(0, 0, 0, 0) || remoteIp == IPAddress(0, 0, 0, 0)) return false;
+  if (apIp == IPAddress(0, 0, 0, 0) || remoteIp == IPAddress(0, 0, 0, 0) ||
+      localIp != apIp) return false;
   for (uint8_t i = 0; i < 4; ++i) {
     if ((remoteIp[i] & subnet[i]) != (apIp[i] & subnet[i])) return false;
   }
