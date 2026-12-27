@@ -182,7 +182,7 @@ void startAccessPoint() {
   if (apStarted) {
     const String apIp = WiFi.softAPIP().toString();
     StartEvents::emitApStarted(START_AP_SSID, START_AP_PASSWORD, apIp.c_str());
-    Serial.printf("[NET] Setup AP: %s at %s\\n", START_AP_SSID, apIp.c_str());
+    Serial.printf("[NET] Setup AP: %s at %s\n", START_AP_SSID, apIp.c_str());
   } else {
     Serial.println("[NET] ERROR: Setup AP failed");
   }
