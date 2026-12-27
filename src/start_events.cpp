@@ -44,9 +44,10 @@ void emitBoot() {
   dispatch(&Subscriber::onBoot, event);
 }
 
-void emitConnecting(const char* ssid) {
-  Event event{State::CONNECTING, ssid, nullptr, nullptr};
-  notifyState(State::CONNECTING, event);
+void emitConnecting(const char* ssid, bool setupApActive) {
+  const State next = setupApActive ? State::AP_STA_CONNECTING : State::CONNECTING;
+  Event event{next, ssid, nullptr, nullptr};
+  notifyState(next, event);
   dispatch(&Subscriber::onConnecting, event);
 }
 
