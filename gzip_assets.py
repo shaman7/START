@@ -28,7 +28,7 @@ def ensure_local_secrets(project_dir):
 #define START_AUTH_PASSWORD "{auth_password}"
 #define START_ARDUINO_OTA_PASSWORD "{ota_password}"
 '''
-    with open(secrets_path, "w", encoding="utf-8", newline="\\n") as f:
+    with open(secrets_path, "w", encoding="utf-8") as f:
         f.write(content)
     print("[START] Created local include/project_secrets.h with unique random credentials.")
     print("[START] Web UI credentials are stored in include/project_secrets.h; keep this file private.")
