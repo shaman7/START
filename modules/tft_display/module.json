@@ -5,7 +5,8 @@
   "description": "LovyanGFX UI, QR Setup AP, touch Wi-Fi scanner and on-screen keyboard.",
   "boards": ["esp32-cyd"],
   "optional_features": ["tft_wifi_provision"],
-  "lib_deps": ["lovyan03/LovyanGFX", "ricmoo/QRCode"],
+  "lib_deps": ["lovyan03/LovyanGFX"],
+  "vendored": ["third_party/qrcodegen.c", "third_party/qrcodegen.h"],
   "entrypoint": "tftModuleRegister",
   "requires": ["start_events", "start_wifi_service"],
   "flash_slot_max": "0x1D0000"
