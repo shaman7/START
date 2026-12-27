@@ -846,7 +846,7 @@ void loop() {
     Serial.println("[NET] New Wi-Fi credentials verified and saved");
   }
   if (connectedNow && !wasWifiConnected) {
-    if (apMode && !lastCandidateSucceeded) {
+    if (apMode && !lastCandidateSucceeded && !lastCandidateFailed) {
       WiFi.softAPdisconnect(true);
       if(dnsActive){dnsServer.stop();dnsActive=false;}
       WiFi.mode(WIFI_STA);
