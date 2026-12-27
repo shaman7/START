@@ -38,7 +38,7 @@ Setup AP всегда работает в режиме `WIFI_AP_STA`, в том 
 
 Модуль `modules/tft_display` подключается только в профиле `esp32-cyd`. Он использует LovyanGFX + XPT2046, показывает QR Setup AP, список Wi-Fi сетей и экранную клавиатуру. Core остаётся независимым от конкретной реализации дисплея. Pinout относится к распространённой ILI9341 ревизии; платы с ST7789 требуют отдельной конфигурации.
 
-TFT не является частью Lean Core и не вызывается из `main.cpp`. Для нового CYD-модуля базовый кандидат — **LovyanGFX**. Старый TFT_eSPI-прототип не считается поддерживаемым профилем: его нельзя включать до отдельной проверки совместимости с текущим ESP-IDF и разрешения конфликта `VSPI_HOST`. Новый TFT-модуль должен подписываться на события Core и реализовывать Splash → Wi-Fi status → QR Setup AP → рабочий экран без изменений `core/` или `main.cpp`.
+Модуль TFT не подключается к внутренним объектам Core: он использует только Event API и `start_wifi_service.h`. Сборка CYD включает LovyanGFX/QRCode; C3/S3 не получают эти зависимости.
 
 
 ## Профили PlatformIO
@@ -120,7 +120,7 @@ pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
 ## Проверки v0.6.0
 
 - Host compile and behavior test for the event dispatcher (GNU C++11): PASS.
-- GitHub Actions matrix for ESP32-C3, CYD and ESP32-S3: triggered on PR updates; latest run status is checked in PR #2.
+- GitHub Actions matrix for ESP32-C3, CYD and ESP32-S3: triggered on PR updates; latest v0.6.0 run is tracked in PR #3.
 - Hardware validation and real OTA: NOT TESTED.
 
 ### Hardware acceptance gate — ESP32-C3 and CYD
@@ -143,4 +143,4 @@ Record board, firmware SHA/version, upload method, slot/binary size and result. 
 - CI builds C3/S3 without TFT libraries; CYD build includes `tft_display`.
 - QR encoding and touch interaction require physical CYD + smartphone validation.
 - Wi-Fi scan is asynchronous; AP is not explicitly disabled. Radio airtime can briefly increase latency.
-- Return from RUNNING to provisioning without deleting saved credentials is reserved for a follow-up Core service API.
+- RUNNING screen has a Wi-Fi shortcut that starts Setup AP without deleting saved credentials.
