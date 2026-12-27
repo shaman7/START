@@ -13,6 +13,7 @@ SPIClass s_hspi(HSPI);
 Adafruit_ST7789 s_tft(&s_hspi, PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
 
 bool s_ok = false;
+bool s_backlightPwmReady = false;
 uint8_t s_bright = TFT_DEFAULT_BRIGHTNESS;
 uint8_t s_rot = TFT_DEFAULT_ROTATION;
 bool s_mx = false;
@@ -31,7 +32,9 @@ uint8_t clampU8(int v, int lo, int hi) {
 }
 
 void applyBrightness() {
-  ledcWrite(TFT_BL_CHANNEL, (uint32_t)s_bright * 255 / 100);
+  if (s_backlightPwmReady) {
+    ledcWrite(PIN_TFT_BL, (uint32_t)s_bright * 255 / 100);
+  }
 }
 
 // ---------------- XPT2046 (bit-bang, отдельные пины CYD) ----------------
@@ -109,8 +112,7 @@ bool begin() {
   pinMode(PIN_TOUCH_DOUT, INPUT);
   pinMode(PIN_TOUCH_IRQ, INPUT);  // внешняя подтяжка на плате CYD
 
-  ledcSetup(TFT_BL_CHANNEL, TFT_BL_FREQ, TFT_BL_RES);
-  ledcAttachPin(PIN_TFT_BL, TFT_BL_CHANNEL);
+  s_backlightPwmReady = ledcAttach(PIN_TFT_BL, TFT_BL_FREQ, TFT_BL_RES);
   s_bright = clampU8(storage::getInt("tft_br", TFT_DEFAULT_BRIGHTNESS), 0, 100);
   s_rot = clampU8(storage::getInt("tft_rot", TFT_DEFAULT_ROTATION), 0, 3);
   s_mx = storage::getBool("tft_mx", false);
