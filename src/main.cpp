@@ -189,7 +189,7 @@ void startAccessPoint() {
 
   if (savedWifiCount > 0 && wifiSsid.length() > 0) {
     WiFi.setAutoReconnect(true);
-    StartEvents::emitConnecting(wifiSsid.c_str());
+    StartEvents::emitConnecting(wifiSsid.c_str(), apMode);
     WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
   }
 }
@@ -200,7 +200,7 @@ void beginWifiConnection(size_t index) {
   wifiPassword = savedWifi[index].pass;
   WiFi.mode(apMode ? WIFI_AP_STA : WIFI_STA);
   WiFi.setAutoReconnect(true);
-  StartEvents::emitConnecting(wifiSsid.c_str());
+  StartEvents::emitConnecting(wifiSsid.c_str(), apMode);
   WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
   lastWifiAttempt = millis();
   wifiConnectStartedAt = lastWifiAttempt;
@@ -533,7 +533,7 @@ void loop() {
   if (!apMode && WiFi.status() != WL_CONNECTED &&
       now - lastWifiAttempt >= START_WIFI_RETRY_MS) {
     lastWifiAttempt = now;
-    StartEvents::emitConnecting(wifiSsid.c_str());
+    StartEvents::emitConnecting(wifiSsid.c_str(), apMode);
     WiFi.reconnect();
   }
   delay(5);
