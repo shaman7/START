@@ -158,7 +158,10 @@ String makeDeviceApPassword() {
   uint8_t mac[6]={}; WiFi.macAddress(mac);
   char input[96]; snprintf(input,sizeof(input),"%s:%02X%02X%02X%02X%02X%02X",START_AP_PASSWORD,mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);
   uint8_t digest[32]={}; const mbedtls_md_info_t* md=mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-  if(!md || mbedtls_md(md,reinterpret_cast<const unsigned char*>(input),strlen(input),digest)!=0) return String(START_AP_PASSWORD);
+  if (!md || mbedtls_md(md, reinterpret_cast<const unsigned char*>(input), strlen(input), digest) != 0) {
+    Serial.println("[NET] ERROR: Setup AP password derivation failed");
+    return String();
+  }
   static const char hex[]="0123456789ABCDEF"; char out[21]={};
   for(size_t i=0;i<10;i++){out[i*2]=hex[digest[i]>>4];out[i*2+1]=hex[digest[i]&0x0F];}
   return String(out);
@@ -363,7 +366,12 @@ void beginArduinoOta() {
 
 void startAccessPoint() {
   // Setup AP всегда работает в AP+STA: сканирование не отключает точку доступа.
-  if(setupApPassword.length()==0) setupApPassword=makeDeviceApPassword();
+  if (setupApPassword.length() == 0) setupApPassword = makeDeviceApPassword();
+  if (setupApPassword.length() < 8) {
+    apMode = false;
+    Serial.println("[NET] ERROR: refusing to start Setup AP without a derived WPA2 password");
+    return;
+  }
   WiFi.mode(WIFI_AP_STA);
   const bool apStarted = WiFi.softAP(START_AP_SSID, setupApPassword.c_str());
   apMode = apStarted;
