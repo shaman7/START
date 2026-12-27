@@ -28,7 +28,7 @@
 
 Состояния: `UNKNOWN`, `BOOT`, `CONNECTING`, `AP_MODE`, `AP_STA_CONNECTING`, `CONNECTED`, `DISCONNECTED`.
 
-Модули подписываются через `StartEvents::subscribe()`. Реестр фиксированный (до 8 подписчиков), без динамического выделения памяти. Callbacks синхронные; строки события действительны только во время callback. Пароль Setup AP передаётся только callback `onApStarted` и не должен выводиться в лог или API.
+Модули подписываются через `StartEvents::subscribe()`. Реестр фиксированный (до 8 подписчиков), без динамического выделения памяти. Callbacks синхронные; строки события действительны только во время callback. Пароль Setup AP передаётся callback `onApStarted`; его нельзя отдавать через API. Для плат без дисплея пароль выводится в Serial при запуске Setup AP.
 
 Browser Builder может сгенерировать `startRegisterModules()`. Ядро вызывает этот слабый hook до события `onBoot`; функция регистрирует callbacks включённых модулей. Если hook не определён, Core работает самостоятельно. Конкретные модули и их библиотеки не подключаются напрямую из `main.cpp`.
 
@@ -45,7 +45,7 @@ Setup AP всегда работает в режиме `WIFI_AP_STA`, в том 
 
 Настройки TFT_eSPI задаются build flags только в environment `esp32-cyd` и повторяют рабочую конфигурацию BMS-CYD. Для CYD закреплена платформа `espressif32@6.6.0` (Arduino-ESP32 2.x), поскольку TFT_eSPI 2.5.x использует старые определения SPI Host; C3/S3 остаются на общей платформе проекта.
 
-Сохранены QR Setup AP, список сетей, асинхронное сканирование и экранная клавиатура. QR generator — встроенный Nayuki QR Code generator (C, MIT). Core использует только Event API и `start_wifi_service.h`; пароль AP не выводится в Serial.
+Setup AP использует уникальный для каждой платы пароль: SHA-256 от локального секрета `START_AP_PASSWORD` и MAC-адреса. Получается 20-символьный hex-пароль, стабильный между перезапусками этой платы. Он показывается на CYD/QR и в Serial для плат без дисплея. Пароль не возвращается через Web API. QR generator — встроенный Nayuki QR Code generator (C, MIT). Core использует только Event API и `start_wifi_service.h`.
 
 **Аппаратная проверка этой ревизии ещё не выполнена.** Профиль перенесён из рабочего BMS-CYD, но ориентацию, изображение и touch необходимо подтвердить на физической CYD. Платы с ST7789 требуют отдельного профиля.
 
@@ -63,7 +63,7 @@ Setup AP всегда работает в режиме `WIFI_AP_STA`, в том 
 
 Скопировать `include/project_secrets.h.example` в `include/project_secrets.h` и задать уникальные значения:
 
-- пароль Setup AP — минимум 8 символов;
+- `START_AP_PASSWORD` — локальный секрет-ключ для получения уникального пароля Setup AP (минимум 8 символов);
 - HTTP Basic Auth user/password — пароль минимум 12 символов;
 - ArduinoOTA password — минимум 12 символов;
 - `START_SECRETS_CONFIGURED = 1`.
@@ -105,16 +105,18 @@ pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
 
 1. Создать локальный `include/project_secrets.h`.
 2. Загрузить прошивку по USB.
-3. При отсутствии сохранённой Wi-Fi сети устройство поднимет защищённую AP `START-SETUP`.
-4. Подключиться к AP, открыть `http://192.168.4.1` и войти с HTTP Basic Auth.
-5. Добавить Wi-Fi сеть. После STA-подключения Setup AP отключится.
-6. Web OTA доступен из раздела «Система»; ArduinoOTA активируется автоматически при подключении к STA.
+3. При отсутствии сохранённой Wi-Fi сети устройство поднимет защищённую AP `START-SETUP`. Пароль будет показан на CYD/QR или в Serial (115200).
+4. Подключиться к AP. Captive portal откроет страницу настройки; если телефон не открыл её автоматически, перейти на `http://192.168.4.1/setup`.
+5. Выбрать сеть или ввести SSID и пароль. START проверит подключение, и только после успеха сохранит новые данные. При ошибке старые credentials останутся в NVS.
+6. После успешной проверки Setup AP отключится (через короткое окно подтверждения). Панель устройства затем доступна по IP с HTTP Basic Auth.
+7. Web OTA доступен из раздела «Система»; ArduinoOTA активируется автоматически при подключении к STA.
 
 ## API
 
-Все маршруты требуют HTTP Basic Authentication.
+Панель и рабочие API требуют HTTP Basic Authentication. Только во время активного Setup AP доступны ограниченные provisioning-маршруты без Basic Auth; доступ к ним защищён уникальным WPA2-паролем точки настройки.
 
-- `GET /api/status` — состояние, версия, uptime, heap, Wi-Fi, доступность ArduinoOTA.
+- `GET /api/status` — состояние, версия, uptime, heap, Wi-Fi, отдельный статус внешней TCP-проверки доступности интернета, доступность ArduinoOTA.
+- `GET /api/setup/status`, `GET /api/setup/scan`, `POST /api/setup/connect` — ограниченный Setup AP provisioning API; доступен только пока активна Setup AP.
 - `GET /api/config`, `POST /api/config` — чтение/изменение имени устройства.
 - `GET /api/wifi/scan` — асинхронное сканирование.
 - `GET /api/wifi/saved`, `POST /api/wifi`, `POST /api/wifi/delete` — сохранённые сети.
