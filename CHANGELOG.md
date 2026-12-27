@@ -1,6 +1,11 @@
 # CHANGELOG
 
 ## Unreleased
+- Wi-Fi provisioning now tests candidate credentials before committing them to NVS; failed attempts retain previous saved networks and restore the previous connection.
+- Added password-protected Setup AP portal with captive DNS redirect, network scan and mobile-first credential form; setup routes are available only while Setup AP is active.
+- Setup AP password is derived per board from the local secret seed and ESP32 MAC; shown on CYD/QR and Serial, never exposed by Web API.
+- Added separate internet reachability status using a periodic outbound TCP probe; Wi-Fi association and internet access are reported independently.
+- Setup AP remains available briefly after successful provisioning so the phone can receive the final connection status.
 - CI build matrix temporarily limited to `esp32-cyd` while CYD display orientation is being validated; C3/S3 builds are paused.
 - CI-generated test firmware web UI credentials set to `admin` / `admin` as requested (change before exposing the device beyond a trusted local network).
 - CYD TFT backend switched from LovyanGFX to the known-good TFT_eSPI profile from BMS-CYD: ILI9341_2, 320x240, pins 13/14/15/2, 27 MHz.
