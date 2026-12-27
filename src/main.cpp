@@ -127,7 +127,7 @@ extern void startRegisterModules() __attribute__((weak));
 
 // Узкий thread-safe вход для модулей: запросы применяются в основном loop().
 bool startWifiSaveAndConnect(const char* ssid, const char* password) {
-  if (!ssid || !password) return false;
+  if (recoveryMode || !ssid || !password) return false;
   const size_t ssidLen = strnlen(ssid, 33);
   const size_t passLen = strnlen(password, 64);
   if (ssidLen == 0 || ssidLen > 32 || passLen > 63 ||
@@ -446,7 +446,7 @@ void setupRoutes() {
     String out; serializeJson(d, out); request->send(200, "application/json", out);
   });
   server.on("/api/setup/scan", HTTP_GET, [](AsyncWebServerRequest* request) {
-    if (!apMode) { request->send(403, "application/json", R"([])"); return; }
+    if (recoveryMode || !apMode) { request->send(403, "application/json", R"([])"); return; }
     if (wifiScanActive || pendingWifiScan) {
       request->send(202, "application/json", R"({"scanning":true})"); return;
     }
@@ -462,7 +462,7 @@ void setupRoutes() {
       request->send(400, "application/json", R"({"error":"missing_body"})");
     }, nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
-      if (!apMode) {
+      if (recoveryMode || !apMode) {
         request->send(403, "application/json", R"({"error":"setup_mode_inactive"})"); return;
       }
       if (index != 0 || len != total || total > 512) return;
@@ -578,16 +578,16 @@ void setupRoutes() {
         return;
       }
       if (!startWifiSaveAndConnect(nextSsid.c_str(), nextPass.c_str())) {
-        request->send(409, "application/json", "{\\\"error\\\":\\\"busy\\\"}");
+        request->send(409, "application/json", R"({"error":"busy"})");
         return;
       }
       JsonDocument resp;
       resp["ok"] = true;
-      resp["ssid"] = wifiSsid;
-      resp["message"] = "Saved; connecting";
+      resp["ssid"] = nextSsid;
+      resp["message"] = "Testing connection; credentials will be saved after success";
       String out;
       serializeJson(resp, out);
-      request->send(200, "application/json", out);
+      request->send(202, "application/json", out);
     }
   );
 
