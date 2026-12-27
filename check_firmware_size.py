@@ -1,7 +1,16 @@
-import os, sys
-limit = 0x1D0000
-path = sys.argv[1] if len(sys.argv) > 1 else '.pio/build/esp32-cyd/firmware.bin'
+import os
+import sys
+
+OTA_SLOT_SIZE = 0x1D0000
+RESERVED_MARGIN = 64 * 1024
+path = sys.argv[1] if len(sys.argv) > 1 else ".pio/build/esp32-cyd/firmware.bin"
 size = os.path.getsize(path)
-print(f'CYD firmware: {size} bytes / {limit} bytes ({size/limit*100:.1f}%)')
-if size > limit:
-    raise SystemExit(f'ERROR: firmware exceeds OTA slot by {size-limit} bytes')
+usable = OTA_SLOT_SIZE - RESERVED_MARGIN
+print(
+    f"CYD firmware: {size} bytes; OTA slot: {OTA_SLOT_SIZE} bytes; "
+    f"reserved margin: {RESERVED_MARGIN} bytes"
+)
+if size > usable:
+    raise SystemExit(
+        f"ERROR: firmware exceeds safe limit by {size - usable} bytes"
+    )
