@@ -1,6 +1,6 @@
 # START — ESP32 Firmware Core
 
-**Версия:** 0.5.0  
+**Версия:** 0.6.0  
 **Назначение:** минимальное ядро ESP32 с Wi-Fi provisioning, Web UI, Web OTA и ArduinoOTA.  
 **Профили:** ESP32-C3, ESP32-2432S028 (CYD), ESP32-S3-WROOM-1 N16R8.
 
@@ -13,7 +13,7 @@
 - Device Info: плата, версия, uptime, heap, сеть.
 - Web assets встраиваются в прошивку в gzip-виде.
 
-В Lean Core не входят MQTT, BLE, ESP-NOW, TFT, датчики и дополнительные сервисы. Для CYD профиль пока использует только базовую ESP32-прошивку; TFT будет отдельным подключаемым модулем.
+В Lean Core не входят MQTT, BLE, ESP-NOW и датчики. Для `esp32-cyd` доступен отдельный `tft_display` module с LovyanGFX, QR Setup AP и экранным Wi-Fi provisioning. Модуль не компилируется для C3/S3.
 
 ## State Machine и события модулей
 
@@ -34,7 +34,9 @@ Browser Builder может сгенерировать `startRegisterModules()`. 
 
 Setup AP всегда работает в режиме `WIFI_AP_STA`, в том числе при первом запуске без сохранённых сетей. Когда одновременно активны AP и попытка STA-подключения, State Machine отражает это отдельным состоянием `AP_STA_CONNECTING`. Это сохраняет точку доступа для телефона и позволяет модулю выполнять Wi-Fi scan параллельно с AP.
 
-### TFT для CYD — решение для следующего этапа
+### TFT для CYD
+
+Модуль `modules/tft_display` подключается только в профиле `esp32-cyd`. Он использует LovyanGFX + XPT2046, показывает QR Setup AP, список Wi-Fi сетей и экранную клавиатуру. Core остаётся независимым от конкретной реализации дисплея. Pinout относится к распространённой ILI9341 ревизии; платы с ST7789 требуют отдельной конфигурации.
 
 TFT не является частью Lean Core и не вызывается из `main.cpp`. Для нового CYD-модуля базовый кандидат — **LovyanGFX**. Старый TFT_eSPI-прототип не считается поддерживаемым профилем: его нельзя включать до отдельной проверки совместимости с текущим ESP-IDF и разрешения конфликта `VSPI_HOST`. Новый TFT-модуль должен подписываться на события Core и реализовывать Splash → Wi-Fi status → QR Setup AP → рабочий экран без изменений `core/` или `main.cpp`.
 
@@ -115,7 +117,7 @@ pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
 
 Профили используют отдельные таблицы разделов с двумя OTA app slots. Это обязательное условие для безопасного обновления прошивки по OTA. Для 4 MB и 16 MB используются разные CSV.
 
-## Проверки v0.5.0
+## Проверки v0.6.0
 
 - Host compile and behavior test for the event dispatcher (GNU C++11): PASS.
 - GitHub Actions matrix for ESP32-C3, CYD and ESP32-S3: triggered on PR updates; latest run status is checked in PR #2.
@@ -134,3 +136,11 @@ Before marking Core complete, run on each physical board:
 7. Record final `.bin` size. Each 4 MB app slot is `0x1D0000` bytes (1.8125 MiB); the firmware must remain below that limit with margin.
 
 Record board, firmware SHA/version, upload method, slot/binary size and result. Do not mark hardware verified from CI alone.
+
+
+### TFT module acceptance
+
+- CI builds C3/S3 without TFT libraries; CYD build includes `tft_display`.
+- QR encoding and touch interaction require physical CYD + smartphone validation.
+- Wi-Fi scan is asynchronous; AP is not explicitly disabled. Radio airtime can briefly increase latency.
+- Return from RUNNING to provisioning without deleting saved credentials is reserved for a follow-up Core service API.
