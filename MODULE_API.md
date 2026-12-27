@@ -78,7 +78,7 @@ Implement the future CYD display as an independent module subscribing to the eve
 
 ## Wi-Fi provisioning service
 
-Include `start_wifi_service.h` from a module. `startWifiSaveAndConnect(ssid, password)` validates and queues a request; Core writes credentials to NVS and initiates STA connection from its main loop. Password may be empty for open networks or 8–63 bytes for WPA/WPA2. `startWifiClearAndStartAp()` clears stored networks and starts Setup AP. `startWifiGetState()` returns the last Event API state. These functions do not expose Core storage or internal Wi-Fi variables.
+Include `start_wifi_service.h` from a module. `startWifiSaveAndConnect(ssid, password)` validates and queues a request; Core writes credentials to NVS and initiates STA connection from its main loop. Password may be empty for open networks or 8–63 bytes for WPA/WPA2. `startWifiClearAndStartAp()` clears stored networks and starts Setup AP. `startWifiStartAp()` starts Setup AP while preserving stored credentials and the active STA connection. `startWifiGetState()` returns the last Event API state. These functions do not expose Core storage or internal Wi-Fi variables.
 
 ## CYD TFT module
 
