@@ -22,6 +22,7 @@ bool arduinoOtaStarted = false;
 bool pendingWifiReconnect = false;
 volatile bool wifiServiceRequestPending = false;
 volatile bool wifiServiceClearPending = false;
+volatile bool wifiServiceApPending = false;
 char wifiServiceSsid[33] = {};
 char wifiServicePassword[64] = {};
 portMUX_TYPE wifiServiceMux = portMUX_INITIALIZER_UNLOCKED;
@@ -60,6 +61,17 @@ bool startWifiSaveAndConnect(const char* ssid, const char* password) {
   memcpy(wifiServiceSsid, ssid, ssidLen + 1);
   memcpy(wifiServicePassword, password, passLen + 1);
   wifiServiceRequestPending = true;
+  portEXIT_CRITICAL(&wifiServiceMux);
+  return true;
+}
+
+bool startWifiStartAp() {
+  portENTER_CRITICAL(&wifiServiceMux);
+  if (wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
+    portEXIT_CRITICAL(&wifiServiceMux);
+    return false;
+  }
+  wifiServiceApPending = true;
   portEXIT_CRITICAL(&wifiServiceMux);
   return true;
 }
@@ -500,6 +512,7 @@ void loop() {
   const unsigned long now = millis();
   bool applyWifiRequest = false;
   bool clearWifiRequest = false;
+  bool startApRequest = false;
   char requestedSsid[33] = {};
   char requestedPassword[64] = {};
   portENTER_CRITICAL(&wifiServiceMux);
@@ -525,7 +538,7 @@ void loop() {
     wasWifiConnected = false;
     arduinoOtaStarted = false;
     startAccessPoint();
-  } else if (applyWifiRequest) {
+  } else if (startApRequest) {\n    WiFi.mode(WIFI_AP_STA);\n    apMode = WiFi.softAP(START_AP_SSID, START_AP_PASSWORD);\n    lastApRetryAt = millis();\n    if (apMode) {\n      const String apIp = WiFi.softAPIP().toString();\n      StartEvents::emitApStarted(START_AP_SSID, START_AP_PASSWORD, apIp.c_str());\n    }\n  } else if (applyWifiRequest) {
     upsertSavedWifi(String(requestedSsid), String(requestedPassword));
     pendingWifiReconnect = true;
   }
