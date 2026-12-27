@@ -38,7 +38,7 @@ Setup AP всегда работает в режиме `WIFI_AP_STA`, в том 
 
 Модуль `modules/tft_display` подключается только в профиле `esp32-cyd`. Он использует TFT_eSPI + calibrated XPT2046 bit-bang reader, показывает QR Setup AP, список Wi-Fi сетей и экранную клавиатуру. Core остаётся независимым от конкретной реализации дисплея. Pinout относится к распространённой ILI9341 ревизии; платы с ST7789 требуют отдельной конфигурации.
 
-Модуль TFT не подключается к внутренним объектам Core: он использует только Event API и `start_wifi_service.h`. Сборка CYD включает LovyanGFX и встроенный QR Code generator Nayuki (C, MIT); C3/S3 не получают TFT- и QR-код. Сервис `startWifiStartAp()` позволяет открыть Setup AP с рабочего экрана, не удаляя сохранённые сети.
+Модуль TFT не подключается к внутренним объектам Core: он использует только Event API и `start_wifi_service.h`. Сборка CYD включает TFT_eSPI и встроенный QR Code generator Nayuki (C, MIT); C3/S3 не получают TFT- и QR-код. Сервис `startWifiStartAp()` позволяет открыть Setup AP с рабочего экрана, не удаляя сохранённые сети.
 
 
 ## Профили PlatformIO
