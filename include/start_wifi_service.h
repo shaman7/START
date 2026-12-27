@@ -13,5 +13,8 @@ bool startWifiSaveAndConnect(const char* ssid, const char* password);
 // Очищает сохранённые Wi-Fi сети и поднимает Setup AP.
 bool startWifiClearAndStartAp();
 
+// Запускает Setup AP, сохраняя текущие Wi-Fi credentials и STA-подключение.
+bool startWifiStartAp();
+
 // Возвращает последнее опубликованное состояние START Event API.
 StartWifiState startWifiGetState();
