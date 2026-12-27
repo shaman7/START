@@ -92,7 +92,7 @@ static void handleTouch(uint16_t x,uint16_t y) {
   }
 }
 static void task(void*) {
-  tft.init(); tft.setRotation(1); tft.setBrightness(180); drawSplash(); vTaskDelay(pdMS_TO_TICKS(1300));
+  pinMode(21,OUTPUT); digitalWrite(21,HIGH);\n  tft.init(); tft.setRotation(1); drawSplash(); vTaskDelay(pdMS_TO_TICKS(1300));
   screen=Screen::CONNECTING; drawConnecting("Starting...");
   Message m{};
   for(;;) {
@@ -102,7 +102,7 @@ static void task(void*) {
       else if(m.type==6){if(screen==Screen::PROVISION_HOME){tft.fillRect(177,8,135,18,0x18E3);tft.setTextSize(1);tft.setTextColor(0x05FF,0x18E3);tft.setCursor(181,13);tft.print("STA CONNECTING");}else {screen=Screen::CONNECTING;drawConnecting(m.ssid);}}
       else if(m.type==3){strlcpy(apSsid,m.ssid,sizeof(apSsid));strlcpy(apPassword,m.password,sizeof(apPassword));strlcpy(apIp,m.ip,sizeof(apIp));screen=Screen::PROVISION_HOME;drawProvisionHome(apSsid,apPassword,apIp);}
       else if(m.type==4){screen=Screen::RUNNING;drawRunning(m.ssid,m.ip);}
-      else if(m.type==5){screen=Screen::CONNECTING;drawConnecting("Connection lost");}
+      else if(m.type==5){if(screen==Screen::RUNNING){tft.fillRoundRect(170,40,140,24,5,0xF800);tft.setTextSize(1);tft.setTextColor(0xFFFF,0xF800);tft.setCursor(180,48);tft.print("WiFi disconnected");}else {screen=Screen::CONNECTING;drawConnecting("Connection lost");}}
     }
     if(screen==Screen::SCAN && moduleOwnsScan && WiFi.scanComplete()!=WIFI_SCAN_RUNNING) { finishScan(); moduleOwnsScan=false; }
     uint16_t x=0,y=0; bool down=touchPressed(x,y);
