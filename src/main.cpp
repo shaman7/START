@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <ArduinoOTA.h>
 #include <Preferences.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
@@ -15,6 +16,7 @@ unsigned long wifiConnectStartedAt = 0;
 unsigned long rebootAt = 0;
 unsigned long lastApRetryAt = 0;
 bool apMode = false;
+bool arduinoOtaStarted = false;
 bool pendingWifiReconnect = false;
 bool pendingWifiScan = false;
 bool wifiScanActive = false;
@@ -134,6 +136,8 @@ String statusJson() {
   doc["ssid"] = apMode ? START_AP_SSID : WiFi.SSID();
   doc["ip"] = ipAddress();
   doc["rssi"] = (!apMode && WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0;
+  doc["web_ota_enabled"] = true;
+  doc["arduino_ota_ready"] = arduinoOtaStarted;
   doc["mqtt_enabled"] = false;
   doc["ble_enabled"] = false;
   doc["display_enabled"] = (START_ENABLE_TFT_DISPLAY != 0);
@@ -146,6 +150,20 @@ bool requireAuth(AsyncWebServerRequest* request) {
   if (request->authenticate(START_AUTH_USER, START_AUTH_PASSWORD)) return true;
   request->requestAuthentication();
   return false;
+}
+
+void beginArduinoOta() {
+  if (arduinoOtaStarted || WiFi.status() != WL_CONNECTED) return;
+  ArduinoOTA.setHostname(deviceName.c_str());
+  ArduinoOTA.setPassword(START_ARDUINO_OTA_PASSWORD);
+  ArduinoOTA.onStart([]() { Serial.println("[OTA] ArduinoOTA update started"); });
+  ArduinoOTA.onEnd([]() { Serial.println("[OTA] ArduinoOTA update complete"); });
+  ArduinoOTA.onError([](ota_error_t error) {
+    Serial.printf("[OTA] ArduinoOTA error: %u\\n", static_cast<unsigned>(error));
+  });
+  ArduinoOTA.begin();
+  arduinoOtaStarted = true;
+  Serial.printf("[OTA] ArduinoOTA ready: %s\\n", deviceName.c_str());
 }
 
 void startAccessPoint() {
@@ -287,6 +305,7 @@ void setupRoutes() {
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
+      if (!requireAuth(request)) return;
       if (index != 0 || len != total) return;
       JsonDocument doc;
       if (deserializeJson(doc, data, len)) {
@@ -335,6 +354,7 @@ void setupRoutes() {
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
+      if (!requireAuth(request)) return;
       if (index != 0 || len != total) return;
       JsonDocument doc;
       if (deserializeJson(doc, data, len)) {
@@ -415,6 +435,8 @@ void loop() {
   if (rebootAt != 0 && (long)(now - rebootAt) >= 0) {
     ESP.restart();
   }
+  if (WiFi.status() == WL_CONNECTED && !arduinoOtaStarted) beginArduinoOta();
+  if (arduinoOtaStarted) ArduinoOTA.handle();
   if (pendingWifiReconnect) {
     pendingWifiReconnect = false;
     connectWiFi();
