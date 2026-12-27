@@ -1,6 +1,6 @@
 #pragma once
 
-// START SEED 0.8.3 — единственная целевая плата ESP32-CYD.
+// START — базовая прошивка для ESP32-CYD.
 #define START_DEVICE_NAME "START-SEED"
 #define START_AP_SSID "START-SEED"
 #define START_WIFI_SSID ""
@@ -9,7 +9,7 @@
 #define START_WIFI_RETRY_MS 30000UL
 
 #ifndef START_FIRMWARE_VERSION
-#define START_FIRMWARE_VERSION "0.8.3"
+#define START_FIRMWARE_VERSION "0.9.1"
 #endif
 
 #ifndef START_BOARD_NAME
