@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0.8.1 — 2026-12-27
+- Fixed first-build failure in VS Code / PlatformIO: the pre-build script now creates ignored local credentials automatically when `include/project_secrets.h` is missing.
+- Generated credentials use Python's cryptographically secure `secrets` module and are unique per local project copy; an existing secrets file is never overwritten.
+- Made the firmware version build flag authoritative instead of redefining it in `project_config.h`.
+- Corrected the CYD 4 MB and S3 16 MB partition subtype to `spiffs` for the pinned ESP-IDF 4.4 toolchain while preserving the partition name, offsets and sizes.
+
+# CHANGELOG
+
 ## 0.8.0 — 2026-12-27
 - Added a task watchdog and persistent crash-loop guard (30 seconds on ESP-IDF 5.x; the CYD ESP-IDF 4.x profile retains its SDK-configured timeout). Three consecutive watchdog/panic/brownout resets latch Recovery Mode across power cycles; normal feature modules and STA startup are skipped, while the CYD recovery-safe display hook can still show the AP QR/password. The latch clears only after Web OTA succeeds or the user explicitly retries normal boot.
 - Added authenticated Recovery page with Web OTA and an explicit retry-normal-boot action. A normal boot is marked healthy after 60 seconds; successful Web OTA clears the previous crash counter.
