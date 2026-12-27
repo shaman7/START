@@ -55,3 +55,38 @@ jobs:
       - name: Check CYD OTA slot size
         if: matrix.environment == 'esp32-cyd'
         run: python check_firmware_size.py .pio/build/esp32-cyd/firmware.bin
+
+      - name: Prepare CYD USB flash bundle
+        if: matrix.environment == 'esp32-cyd'
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_dir=".pio/build/esp32-cyd"
+          bundle_dir="artifacts/START-v0.6.0-CYD"
+          mkdir -p "$bundle_dir"
+          cp "$build_dir/bootloader.bin" "$bundle_dir/"
+          cp "$build_dir/partitions.bin" "$bundle_dir/"
+          cp "$build_dir/firmware.bin" "$bundle_dir/"
+          boot_app0="$(find "$HOME/.platformio/packages" -path '*/tools/partitions/boot_app0.bin' -print -quit)"
+          test -n "$boot_app0"
+          cp "$boot_app0" "$bundle_dir/boot_app0.bin"
+          cat > "$bundle_dir/FLASH-INFO.txt" <<EOF
+          START firmware v0.6.0 — ESP32-2432S028 CYD
+          Commit: ${GITHUB_SHA}
+          Environment: esp32-cyd
+          Flash layout (4 MB):
+            0x1000  bootloader.bin
+            0x8000  partitions.bin
+            0xE000  boot_app0.bin
+            0x10000 firmware.bin
+          This bundle is built by GitHub Actions from the commit above.
+          EOF
+
+      - name: Upload CYD USB flash bundle
+        if: matrix.environment == 'esp32-cyd'
+        uses: actions/upload-artifact@v4
+        with:
+          name: START-v0.6.0-CYD-${{ github.sha }}
+          path: artifacts/START-v0.6.0-CYD/
+          if-no-files-found: error
+          retention-days: 14
