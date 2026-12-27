@@ -33,7 +33,7 @@ static void drawQr(const char* ssid,const char* pass) {
   char payload[280]; size_t n=0;
   const char* fields[2]={ssid?ssid:"",pass?pass:""};
   char escaped[2][129]{};
-  for(int f=0;f<2;f++) { for(size_t i=0;fields[f][i] && n<63;i++) { char c=fields[f][i]; if(c=='\\'||c==';'||c==','||c=='"'||c==':') escaped[f][n++]='\\'; escaped[f][n++]=c; } escaped[f][n]=0; n=0; }
+  for(int f=0;f<2;f++) { size_t e=0; for(size_t i=0;fields[f][i] && e+2<sizeof(escaped[f]);i++) { char c=fields[f][i]; if(c=='\\'||c==';'||c==','||c=='"'||c==':') escaped[f][e++]='\\'; escaped[f][e++]=c; } escaped[f][e]=0; }
   snprintf(payload,sizeof(payload),"WIFI:T:WPA;S:%s;P:%s;;",escaped[0],escaped[1]);
   QRCode q; uint8_t data[qrcode_getBufferSize(12)];
   qrcode_initText(&q,data,12,ECC_MEDIUM,payload);
