@@ -13,7 +13,7 @@ constexpr bool startSecretEquals(const char* a, const char* b) {
 #define START_WIFI_PASSWORD ""
 #define START_HTTP_PORT 80
 #define START_WIFI_RETRY_MS 30000UL
-#define START_FIRMWARE_VERSION "0.8.0"
+#ifndef START_FIRMWARE_VERSION\n#define START_FIRMWARE_VERSION "0.8.1"\n#endif
 
 #ifndef START_BOARD_NAME
 #define START_BOARD_NAME "ESP32"
