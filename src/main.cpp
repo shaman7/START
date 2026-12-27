@@ -464,6 +464,18 @@ $('scan').onclick=async()=>{status.textContent='Сканирование…';try
 $('connect').onclick=async()=>{let ssid=$('ssid').value.trim(),password=$('pass').value;if(!ssid)return status.textContent='Введите SSID';try{let r=await fetch('/api/setup/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid,password})}),d=await r.json();if(!r.ok)throw Error(d.error||r.status);status.textContent='Проверяю подключение…';for(let i=0;i<35;i++){await new Promise(x=>setTimeout(x,1000));let q=await(await fetch('/api/setup/status')).json();if(q.candidate_state==='connected'){status.textContent='Подключено. Настройки сохранены; точка настройки отключается.';return}if(q.candidate_state==='failed'){status.textContent='Не удалось подключиться. Старые настройки сохранены. Проверьте пароль.';return}}status.textContent='Проверка ещё продолжается.'}catch(e){status.textContent='Ошибка: '+e.message}};
 </script></main></html>)STARTPAGE";
 
+bool isSetupApClient(AsyncWebServerRequest* request) {
+  if (!request || !request->client() || !apMode) return false;
+  const IPAddress remoteIp = request->client()->remoteIP();
+  const IPAddress apIp = WiFi.softAPIP();
+  const IPAddress subnet = WiFi.softAPSubnetMask();
+  if (apIp == IPAddress(0, 0, 0, 0) || remoteIp == IPAddress(0, 0, 0, 0)) return false;
+  for (uint8_t i = 0; i < 4; ++i) {
+    if ((remoteIp[i] & subnet[i]) != (apIp[i] & subnet[i])) return false;
+  }
+  return true;
+}
+
 void setupRoutes() {
   server.on("/recovery", HTTP_GET, [](AsyncWebServerRequest* request) {
     if (!recoveryMode) { request->redirect("/"); return; }
@@ -478,19 +490,20 @@ void setupRoutes() {
     scheduleReboot(300);
   });
   server.on("/setup", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!isSetupApClient(request)) { request->send(403, "text/plain", "Setup AP only"); return; }
     if (recoveryMode) { request->redirect("/recovery"); return; }
-    if(!apMode){request->redirect("/");return;}
-    request->send_P(200,"text/html; charset=utf-8",kSetupPage);
+    request->send_P(200, "text/html; charset=utf-8", kSetupPage);
   });
   server.on("/api/setup/status", HTTP_GET, [](AsyncWebServerRequest* request) {
-    if (!apMode) { request->send(403, "application/json", R"({"error":"setup_mode_inactive"})"); return; }
+    if (!isSetupApClient(request)) { request->send(403, "application/json", R"({"error":"setup_ap_only"})"); return; }
     JsonDocument d;
     d["candidate_state"] = candidateWifiActive ? "connecting" :
         (lastCandidateFailed ? "failed" : (lastCandidateSucceeded ? "connected" : "idle"));
     String out; serializeJson(d, out); request->send(200, "application/json", out);
   });
   server.on("/api/setup/scan", HTTP_GET, [](AsyncWebServerRequest* request) {
-    if (recoveryMode || !apMode) { request->send(403, "application/json", R"([])"); return; }
+    if (!isSetupApClient(request)) { request->send(403, "application/json", R"({"error":"setup_ap_only"})"); return; }
+    if (recoveryMode) { request->send(403, "application/json", R"([])"); return; }
     if (wifiScanActive || pendingWifiScan) {
       request->send(202, "application/json", R"({"scanning":true})"); return;
     }
@@ -503,13 +516,14 @@ void setupRoutes() {
   });
   server.on("/api/setup/connect", HTTP_POST,
     [](AsyncWebServerRequest* request) {
+      if (!isSetupApClient(request)) { request->send(403, "application/json", R"({"error":"setup_ap_only"})"); return; }
       if (request->contentLength() == 0) {
-      request->send(400, "application/json", R"({"error":"missing_body"})");
+        request->send(400, "application/json", R"({"error":"missing_body"})");
       }
     }, nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
-      if (recoveryMode || !apMode) {
-        request->send(403, "application/json", R"({"error":"setup_mode_inactive"})"); return;
+      if (!isSetupApClient(request) || recoveryMode) {
+        request->send(403, "application/json", R"({"error":"setup_ap_only"})"); return;
       }
       if (index != 0 || len != total || total > 512) return;
       JsonDocument d;
@@ -720,7 +734,10 @@ void setupRoutes() {
   );
 
   server.onNotFound([](AsyncWebServerRequest* request) {
-    if(apMode && request->method()==HTTP_GET){request->redirect(recoveryMode ? "http://192.168.4.1/recovery" : "http://192.168.4.1/setup");return;}
+    if (isSetupApClient(request) && request->method() == HTTP_GET) {
+      request->redirect(recoveryMode ? "http://192.168.4.1/recovery" : "http://192.168.4.1/setup");
+      return;
+    }
     if (!requireAuth(request)) return;
     if (request->method() == HTTP_GET) {
       sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
