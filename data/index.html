@@ -1,192 +1,194 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#090e18">
-<title>START</title>
-<link rel="stylesheet" href="style.css">
+<meta name="theme-color" content="#0d0f13" id="metaTheme">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>ESP START</title>
+<link rel="stylesheet" href="/style.css?v=0.9.1">
 </head>
 <body>
-<div class="app-shell" id="appShell">
-  <aside class="sidebar" id="sidebar">
-    <div class="brand">
-      <div class="brand-mark">S<span>+</span></div>
-      <div><b>START</b><small>ESP STARTER</small></div>
-      <button class="icon-btn mobile-close" id="closeDrawer" aria-label="Закрыть меню">×</button>
-    </div>
-    <div class="device-mini">
-      <span class="pulse"></span>
-      <div><b id="sideDevice">START-SEED</b><small id="sideStatus">Подключение…</small></div>
-    </div>
-    <nav class="nav">
-      <button class="nav-item active" data-page="overview"><i>◫</i>Обзор</button>
-      <button class="nav-item" data-page="network"><i>⌁</i>Сеть</button>
-      <button class="nav-item" data-page="display"><i>▣</i>Дисплей</button>
-      <button class="nav-item" data-page="system"><i>⚙</i>Система</button>
-    </nav>
-    <div class="sidebar-bottom">
-      <div class="version-row"><span>Firmware</span><b id="fwVersion">v0.9.0</b></div>
-      <div class="version-row"><span>Плата</span><b id="boardProfile">ESP32</b></div>
-    </div>
-  </aside>
-  <div class="drawer-scrim" id="scrim"></div>
-  <main class="main-area">
-    <header class="topbar">
-      <div class="top-left">
-        <button class="icon-btn menu-btn" id="menuBtn" aria-label="Меню">☰</button>
-        <div class="crumb"><b id="crumbName">Обзор</b></div>
-      </div>
-      <div class="top-actions">
-        <div class="live-pill"><span class="pulse"></span><span id="connectionLabel">OFFLINE</span></div>
-        <button class="icon-btn" id="themeBtn" title="Тема">◐</button>
-      </div>
-    </header>
-    <div class="content">
-      <section class="page active" id="page-overview">
-        <div class="page-heading">
-          <div>
-            <h1>Обзор<span class="accent">.</span></h1>
-            <p>Базовое состояние устройства.</p>
-          </div>
-          <button class="btn ghost" id="refreshBtn">↻ Обновить</button>
-        </div>
-        <div class="metric-grid">
-          <article class="metric-card">
-            <div class="metric-top"><span>WI-FI</span><span class="metric-icon blue">⌁</span></div>
-            <div class="metric-value"><strong id="rssiValue">—</strong><em>dBm</em></div>
-            <div class="metric-foot" id="wifiModeValue">—</div>
-          </article>
-          <article class="metric-card">
-            <div class="metric-top"><span>FREE HEAP</span><span class="metric-icon purple">▤</span></div>
-            <div class="metric-value"><strong id="heapValue">—</strong><em>KB</em></div>
-            <div class="metric-foot">Свободная память</div>
-          </article>
-          <article class="metric-card">
-            <div class="metric-top"><span>UPTIME</span><span class="metric-icon orange">◷</span></div>
-            <div class="metric-value"><strong id="uptimeValue">00:00:00</strong></div>
-            <div class="metric-foot">С момента запуска</div>
-          </article>
-          <article class="metric-card">
-            <div class="metric-top"><span>IP</span><span class="metric-icon green">◉</span></div>
-            <div class="metric-value"><strong id="ipValue" style="font-size:1.1rem">—</strong></div>
-            <div class="metric-foot" id="ssidValue">—</div>
-          </article>
-        </div>
-        <section class="panel system-panel" style="margin-top:16px">
-          <div class="info-row"><span>Плата</span><b id="boardName">ESP32</b></div>
-          <div class="info-row"><span>Версия</span><b id="fwName">START SEED 0.8.3</b></div>
-          <div class="info-row"><span>Интернет</span><b id="internetStatus">Проверка…</b></div>
-          <div class="info-row"><span>ArduinoOTA</span><b id="arduinoOtaStatus">Ожидание Wi-Fi</b></div>
-          <div class="info-row"><span>Дисплей TFT</span><b id="displayFlag">—</b></div>
-        </section>
-      </section>
-
-      <section class="page" id="page-network">
-        <div class="page-heading">
-          <div>
-            <h1>Сеть<span class="accent">.</span></h1>
-            <p>Сканирование и сохранённые Wi-Fi сети (до 5).</p>
-          </div>
-        </div>
-        <div class="two-col">
-          <section class="panel">
-            <div class="panel-head"><div><h3>Добавить / выбрать сеть</h3><small>Асинхронное сканирование</small></div></div>
-            <button class="btn ghost full" id="scanWifiBtn">↻ Сканировать сети</button>
-            <div class="field"><label>Найденные сети</label><select id="wifiScanList"><option value="">— Нажмите «Сканировать сети» —</option></select></div>
-            <div class="field"><label>SSID (имя сети)</label><input id="wifiSsidInput" placeholder="Имя Wi-Fi сети" spellcheck="false"></div>
-            <div class="field"><label>Пароль Wi-Fi</label><input id="wifiPassInput" type="password" placeholder="Пароль сети"></div>
-            <button class="btn primary full" id="saveWifiBtn">Сохранить и подключить</button>
-          </section>
-          <section class="panel">
-            <div class="panel-head"><div><h3>Сохранённые сети</h3><small>Автоподключение к лучшей доступной</small></div></div>
-            <div id="savedWifiList" class="event-list"></div>
-          </section>
-        </div>
-      </section>
-
-      <section class="page" id="page-display">
-        <div class="page-heading">
-          <div><h1>Дисплей<span class="accent">.</span></h1><p>Настройки TFT для профиля CYD.</p></div>
-        </div>
-        <div class="two-col">
-          <section class="panel">
-            <div class="panel-head"><div><h3>Подсветка</h3><small>Яркость экрана, 10–255</small></div><b class="setting-value" id="brightnessValue">255</b></div>
-            <div class="range-wrap"><input id="displayBrightness" type="range" min="10" max="255" step="1" value="255"><div class="range-labels"><span>Минимум</span><span>Максимум</span></div></div>
-            <div class="field">
-              <label for="displayRotation">Ориентация экрана</label>
-              <select id="displayRotation">
-                <option value="0">Портрет 0°</option>
-                <option value="1" selected>Альбомная 90°</option>
-                <option value="2">Портрет 180°</option>
-                <option value="3">Альбомная 270°</option>
-              </select>
-            </div>
-            <p class="micro">Изменение ориентации сохранится и применится после автоматической перезагрузки. Яркость применяется сразу.</p>
-            <button class="btn primary full" id="saveDisplaySettings">Сохранить настройки дисплея</button>
-          </section>
-          <section class="panel">
-            <h3>Состояние дисплея</h3>
-            <div class="info-row"><span>Модуль</span><b id="displayModuleState">Проверка…</b></div>
-            <div class="info-row"><span>Текущая яркость</span><b id="displayBrightnessState">—</b></div>
-            <div class="info-row"><span>Ориентация</span><b id="displayRotationState">—</b></div>
-            <div class="info-row"><span>Профиль</span><b>ILI9341 · 320×240</b></div>
-            <div class="info-row"><span>Сенсор</span><b>XPT2046</b></div>
-          </section>
-        </div>
-      </section>
-
-      <section class="page" id="page-system">
-        <div class="page-heading">
-          <div>
-            <h1>Система<span class="accent">.</span></h1>
-            <p>Имя устройства, OTA-обновление и перезагрузка.</p>
-          </div>
-        </div>
-        <div class="two-col">
-          <section class="panel">
-            <h3>Устройство</h3>
-            <div class="field"><label>Имя устройства</label><input id="deviceName" value="START-ESP32"></div>
-            <button class="btn primary full" id="saveSettings">Сохранить имя</button>
-            <button class="btn danger full" id="rebootBtn" style="margin-top:12px">↻ Перезагрузить устройство</button>
-          </section>
-          <section class="panel ota-panel">
-            <h3>Обновление OTA</h3>
-            <p class="muted">Загрузите файл прошивки .bin.</p>
-            <label class="file-drop" for="firmwareFile">
-              <span>＋</span>
-              <b id="fileName">Выбрать файл .bin</b>
-              <input type="file" id="firmwareFile" accept=".bin">
-            </label>
-            <div class="progress hidden" id="otaProgress"><i id="otaBar"></i></div>
-            <div class="ota-status" id="otaStatus">Готово</div>
-            <p class="micro">ArduinoOTA запускается автоматически после подключения к Wi-Fi STA.</p>
-            <button class="btn primary full" id="startOta" disabled>Загрузить .bin</button>
-          </section>
-        </div>
-        <div class="two-col diagnostics-row">
-          <section class="panel">
-            <h3>Диагностика устройства</h3>
-            <div class="info-row"><span>Модель ESP32</span><b id="chipModel">—</b></div>
-            <div class="info-row"><span>Ревизия чипа</span><b id="chipRevision">—</b></div>
-            <div class="info-row"><span>Flash</span><b id="flashSize">—</b></div>
-            <div class="info-row"><span>Минимум свободной RAM</span><b id="heapMin">—</b></div>
-            <div class="info-row"><span>Ошибки запуска</span><b id="bootFailures">—</b></div>
-          </section>
-          <section class="panel">
-            <h3>Базовые модули</h3>
-            <div class="info-row"><span>Wi-Fi Core</span><b class="green-text">Активен</b></div>
-            <div class="info-row"><span>TFT / Touch</span><b id="moduleDisplay">—</b></div>
-            <div class="info-row"><span>Web OTA</span><b class="green-text">Активен</b></div>
-            <div class="info-row"><span>BLE / MQTT</span><b>Подключаемые модули</b></div>
-            <p class="micro">BLE, MQTT, датчики и проектные функции добавляются отдельными модулями — базовое ядро остаётся независимым.</p>
-          </section>
-        </div>
-      </section>
-    </div>
-  </main>
+<div class="app">
+<header class="topbar">
+  <button class="icon-btn menu-btn" id="menuBtn" aria-label="Меню">☰</button>
+  <div class="brand"><b>ESP START</b><span id="fwVersion">v0.9.1</span></div>
+  <div class="top-actions"><span class="state-pill" id="connectionLabel">ПОДКЛЮЧЕНИЕ</span><button class="icon-btn" id="themeBtn" title="Тема">◐</button><button class="icon-btn" id="fullBtn" title="Полный экран">⛶</button></div>
+</header>
+<div class="statusbar">
+  <span class="st"><i id="wifiDot" class="dot"></i> Wi-Fi <b id="wifiModeValue">—</b></span>
+  <span class="st">IP <b id="ipValue">—</b></span>
+  <span class="st">RAM <b id="heapValue">—</b></span>
+  <span class="st">UP <b id="uptimeValue">—</b></span>
 </div>
-<div class="toast-stack" id="toasts"></div>
-<script src="app.js"></script>
-</body>
-</html>
+<nav class="tabs" id="tabs">
+  <button class="tab active" data-page="overview">⌂ <span>Обзор</span></button>
+  <button class="tab" data-page="modules">▦ <span>Модули</span></button>
+  <button class="tab" data-page="service">⚒ <span>Сервис</span></button>
+  <button class="tab" data-page="settings">⚙ <span>Настройки</span></button>
+</nav>
+<main class="view">
+<section class="page active" id="page-overview">
+  <div class="page-head"><div><div class="eyebrow">START / DEVICE</div><h1>Обзор</h1><p>Состояние базовой прошивки</p></div><button class="btn sec sm" id="refreshBtn">↻ Обновить</button></div>
+  <div class="tiles">
+    <article class="tile"><small>WI-FI RSSI</small><strong id="rssiValue">—</strong><em>dBm</em></article>
+    <article class="tile"><small>FREE HEAP</small><strong id="heapMain">—</strong><em>KB</em></article>
+    <article class="tile"><small>UPTIME</small><strong id="uptimeMain">—</strong><em>работает</em></article>
+    <article class="tile"><small>IP ADDRESS</small><strong class="small-value" id="ipMain">—</strong><em id="ssidValue">—</em></article>
+  </div>
+  <section class="card">
+    <div class="card-head"><b>Устройство</b><span class="muted" id="deviceState">Ожидание данных</span></div>
+    <div class="row"><span>Имя</span><b id="deviceNameValue">START-SEED</b></div>
+    <div class="row"><span>Плата</span><b id="boardValue">—</b></div>
+    <div class="row"><span>Прошивка</span><b id="fwValue">—</b></div>
+    <div class="row"><span>Интернет</span><b id="internetValue">—</b></div>
+    <div class="row"><span>Режим Wi-Fi</span><b id="wifiStateValue">—</b></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><b>Быстрый доступ</b></div>
+    <div class="quick-grid">
+      <button class="quick" data-goto="settings" data-sub="network"><span>⌁</span><b>Wi-Fi</b><small>Сети и подключение</small></button>
+      <button class="quick" data-goto="settings" data-sub="display"><span>▣</span><b>Дисплей</b><small>Яркость и ориентация</small></button>
+      <button class="quick" data-goto="service" data-action="ota"><span>⇧</span><b>Web OTA</b><small>Обновление прошивки</small></button>
+      <button class="quick" data-goto="service" data-action="system"><span>⚙</span><b>Система</b><small>Диагностика и перезапуск</small></button>
+    </div>
+  </section>
+</section>
+
+<section class="page" id="page-modules">
+  <div class="page-head"><div><div class="eyebrow">START / EXTENSIONS</div><h1>Модули</h1><p>Функции подключаются отдельными компонентами</p></div></div>
+  <section class="card">
+    <div class="card-head"><b>Базовые компоненты</b></div>
+    <div class="module-row"><span class="module-icon">▣</span><div><b>TFT Display</b><small>Экран CYD и управление подсветкой</small></div><span class="tag" id="displayModuleState">—</span></div>
+    <div class="module-row"><span class="module-icon">⌁</span><div><b>Wi-Fi Core</b><small>Подключение, точка настройки, DNS</small></div><span class="tag good">CORE</span></div>
+    <div class="module-row"><span class="module-icon">⇧</span><div><b>Web OTA</b><small>Обновление прошивки через браузер</small></div><span class="tag good">CORE</span></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><b>Расширения</b><span class="muted">Подключаемые</span></div>
+    <div class="module-row"><span class="module-icon">ᛒ</span><div><b>Bluetooth LE</b><small>BLE-сканирование и сервисы</small></div><span class="tag" id="bleModuleState">НЕ ПОДКЛЮЧЁН</span></div>
+    <div class="module-row"><span class="module-icon">⇄</span><div><b>MQTT</b><small>Обмен данными и интеграции</small></div><span class="tag" id="mqttModuleState">НЕ ПОДКЛЮЧЁН</span></div>
+    <div class="module-row"><span class="module-icon">⌁</span><div><b>Дополнительные датчики</b><small>Телеметрия, графики и события</small></div><span class="tag">СЛОТ</span></div>
+    <div class="notice">Модули BLE и MQTT не имитируются: соответствующие настройки появятся автоматически после подключения реальных модулей прошивки.</div>
+  </section>
+</section>
+
+<section class="page" id="page-service">
+  <div class="page-head"><div><div class="eyebrow">START / MAINTENANCE</div><h1>Сервис</h1><p>Обслуживание и диагностика устройства</p></div></div>
+  <section class="card" id="otaCard">
+    <div class="card-head"><b>Web OTA</b><span class="tag good">ДОСТУПНО</span></div>
+    <p class="muted">Загрузка файла прошивки .bin. Используйте файл только для этой платы и её разметки памяти.</p>
+    <div class="field"><label for="firmwareFile">Файл прошивки</label><input id="firmwareFile" type="file" accept=".bin,application/octet-stream"></div>
+    <div class="progress"><i id="otaProgress"></i></div><div class="muted small" id="otaStatus">Файл не выбран</div>
+    <button class="btn primary full" id="otaStart" disabled>Загрузить прошивку</button>
+  </section>
+  <section class="card">
+    <div class="card-head"><b>Системная диагностика</b><button class="btn sec sm" id="diagRefresh">Обновить</button></div>
+    <div class="row"><span>Свободная RAM</span><b id="diagHeap">—</b></div>
+    <div class="row"><span>Минимум свободной RAM</span><b id="diagHeapMin">—</b></div>
+    <div class="row"><span>Модель ESP</span><b id="chipModel">—</b></div>
+    <div class="row"><span>Ревизия чипа</span><b id="chipRevision">—</b></div>
+    <div class="row"><span>Flash</span><b id="flashSize">—</b></div>
+    <div class="row"><span>RSSI</span><b id="diagRssi">—</b></div>
+    <div class="row"><span>IP</span><b id="diagIp">—</b></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><b>Управление устройством</b></div>
+    <div class="row action-row"><div><b>Перезапуск ESP32</b><small>Перезапустить контроллер</small></div><button class="btn sec sm" id="rebootBtn">Перезапуск</button></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><b>Журнал действий веб-панели</b><button class="btn sec sm" id="clearLogs">Очистить</button></div>
+    <div class="log" id="logView">Веб-панель запущена. Ожидание устройства…</div>
+    <p class="muted small">Здесь отображаются действия текущей веб-сессии, а не внутренний Serial-журнал ESP32.</p>
+  </section>
+</section>
+
+<section class="page" id="page-settings">
+  <div class="page-head"><div><div class="eyebrow">START / CONFIGURATION</div><h1>Настройки</h1><p>Параметры устройства и интерфейса</p></div></div>
+  <div class="settings-tabs" id="settingsTabs">
+    <button class="setting-tab active" data-sub="network">Сеть</button>
+    <button class="setting-tab" data-sub="display">TFT</button>
+    <button class="setting-tab" data-sub="system">Система</button>
+    <button class="setting-tab" data-sub="interface">Интерфейс</button>
+    <button class="setting-tab" data-sub="help">Справка</button>
+  </div>
+
+  <div class="settings-page active" id="settings-network">
+    <section class="card">
+      <div class="card-head"><b>Wi-Fi подключение</b><span class="muted" id="wifiConnectState">—</span></div>
+      <button class="btn sec full" id="scanWifiBtn">↻ Найти сети</button>
+      <div class="field"><label for="wifiScanList">Найденные сети</label><select id="wifiScanList"><option value="">Нажмите «Найти сети»</option></select></div>
+      <div class="field"><label for="wifiSsidInput">SSID</label><input id="wifiSsidInput" maxlength="32" autocomplete="off" placeholder="Имя сети"></div>
+      <div class="field"><label for="wifiPassInput">Пароль сети</label><input id="wifiPassInput" type="password" maxlength="63" autocomplete="new-password" placeholder="Пароль Wi-Fi"></div>
+      <button class="btn primary full" id="saveWifiBtn">Проверить и подключить</button>
+      <p class="muted small">Новые данные сохраняются только после успешного подключения. Старые настройки сохраняются при ошибке.</p>
+    </section>
+    <section class="card">
+      <div class="card-head"><b>Сохранённые сети</b><button class="btn sec sm" id="savedWifiRefresh">Обновить</button></div>
+      <div id="savedWifiList" class="saved-list"><div class="muted">Загрузка…</div></div>
+    </section>
+    <section class="card">
+      <div class="card-head"><b>Точка настройки</b><span class="tag">SETUP AP</span></div>
+      <div class="row"><span>Имя точки</span><b>START-SEED</b></div>
+      <div class="row"><span>Адрес</span><b>192.168.4.1</b></div>
+      <p class="muted small">Точка настройки открытая и предназначена для локальной первоначальной конфигурации.</p>
+    </section>
+  </div>
+
+  <div class="settings-page" id="settings-display">
+    <section class="card">
+      <div class="card-head"><b>Подсветка TFT</b><strong class="accent" id="brightnessValue">255</strong></div>
+      <input id="displayBrightness" class="range" type="range" min="10" max="255" step="1" value="255">
+      <div class="range-labels"><span>10 · минимум</span><span>255 · максимум</span></div>
+      <div class="row"><span>Текущая яркость</span><b id="displayBrightnessState">—</b></div>
+    </section>
+    <section class="card">
+      <div class="card-head"><b>Ориентация экрана</b></div>
+      <div class="seg" id="rotationSeg">
+        <button data-rotation="0">0°</button><button data-rotation="1" class="selected">90°</button><button data-rotation="2">180°</button><button data-rotation="3">270°</button>
+      </div>
+      <p class="muted small">После изменения ориентации устройство автоматически перезапустится. Проверьте также координаты сенсора.</p>
+    </section>
+    <button class="btn primary full" id="saveDisplayBtn">Сохранить настройки дисплея</button>
+  </div>
+
+  <div class="settings-page" id="settings-system">
+    <section class="card">
+      <div class="card-head"><b>Параметры устройства</b></div>
+      <div class="field"><label for="deviceNameInput">Имя устройства</label><input id="deviceNameInput" maxlength="32" placeholder="START-SEED"></div>
+      <button class="btn primary full" id="saveDeviceBtn">Сохранить имя</button>
+    </section>
+    <section class="card">
+      <div class="card-head"><b>Информация о прошивке</b></div>
+      <div class="row"><span>Версия</span><b id="settingsFw">—</b></div>
+      <div class="row"><span>Плата</span><b id="settingsBoard">—</b></div>
+      <div class="row"><span>Web OTA</span><b>Включён</b></div>
+    </section>
+  </div>
+
+  <div class="settings-page" id="settings-interface">
+    <section class="card">
+      <div class="card-head"><b>Внешний вид</b></div>
+      <div class="row action-row"><div><b>Цветовая тема</b><small>Тёмная или светлая</small></div><button class="btn sec sm" id="themeToggle">Сменить</button></div>
+      <div class="row action-row"><div><b>Полный экран</b><small>Для телефона и планшета</small></div><button class="btn sec sm" id="fullToggle">Открыть</button></div>
+      <div class="row action-row"><div><b>Компактный режим</b><small>Плотность строк и отступов</small></div><label class="switch"><input id="compactToggle" type="checkbox" checked><span></span></label></div>
+    </section>
+  </div>
+
+  <div class="settings-page" id="settings-help">
+    <section class="card">
+      <div class="card-head"><b>START</b><span class="tag good">CORE</span></div>
+      <p>Базовая прошивка ESP32-CYD. Основные функции находятся в Core, дополнительные возможности подключаются отдельными модулями.</p>
+      <div class="row"><span>Плата</span><b>ESP32-2432S028 CYD</b></div>
+      <div class="row"><span>Экран</span><b>ILI9341 · 320×240</b></div>
+      <div class="row"><span>Сенсор</span><b>XPT2046</b></div>
+      <div class="row"><span>Web API</span><b>/api/status · /api/config</b></div>
+    </section>
+  </div>
+</section>
+</main>
+<div class="toast-host" id="toasts" aria-live="polite"></div>
+<div class="modal-back" id="modal" hidden><div class="modal"><h3 id="modalTitle">Подтверждение</h3><p id="modalText"></p><div class="modal-actions"><button class="btn sec" id="modalCancel">Отмена</button><button class="btn danger" id="modalOk">Подтвердить</button></div></div></div>
+</div>
+<script src="/app.js?v=0.9.1"></script>
+</body></html>
