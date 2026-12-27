@@ -117,7 +117,20 @@ pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
 
 ## Проверки v0.5.0
 
-- CI build ESP32-C3: ожидает результат GitHub Actions.
-- CI build CYD: TFT исключён из Lean Core, чтобы не тянуть несовместимую с текущим ESP-IDF библиотеку в базовый профиль.
-- CI build ESP32-S3 N16R8: добавлен отдельный профиль.
-- Аппаратная проверка и реальное OTA: NOT TESTED до проверки на физических платах.
+- Host compile and behavior test for the event dispatcher (GNU C++11): PASS.
+- GitHub Actions matrix for ESP32-C3, CYD and ESP32-S3: triggered on PR updates; latest run status is checked in PR #2.
+- Hardware validation and real OTA: NOT TESTED.
+
+### Hardware acceptance gate — ESP32-C3 and CYD
+
+Before marking Core complete, run on each physical board:
+
+1. Clean start without saved Wi-Fi credentials; confirm Setup AP is visible at `192.168.4.1`.
+2. While connected to Setup AP, scan nearby networks; confirm AP stays available during scanning.
+3. Save the target network; confirm STA connects, Setup AP shuts down, and the device reconnects after reboot.
+4. Upload a firmware image using Web OTA; confirm reboot, new version, and normal startup.
+5. Upload another firmware image using ArduinoOTA; confirm reboot and normal startup.
+6. Repeat updates to confirm OTA slot switching and rollback metadata behave correctly.
+7. Record final `.bin` size. Each 4 MB app slot is `0x1D0000` bytes (1.8125 MiB); the firmware must remain below that limit with margin.
+
+Record board, firmware SHA/version, upload method, slot/binary size and result. Do not mark hardware verified from CI alone.
