@@ -191,7 +191,7 @@ bool startWifiStartAp() {
 
 bool startWifiClearAndStartAp() {
   portENTER_CRITICAL(&wifiServiceMux);
-  if (wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
+  if (candidateWifiActive || wifiServiceRequestPending || wifiServiceClearPending || wifiServiceApPending) {
     portEXIT_CRITICAL(&wifiServiceMux);
     return false;
   }
@@ -450,7 +450,7 @@ static const char kSetupPage[] PROGMEM = R"STARTPAGE(
 <button id="connect">Проверить и подключить</button><div id="status">Ожидание настройки…</div>
 <script>
 const $=id=>document.getElementById(id),status=$('status');
-$('scan').onclick=async()=>{status.textContent='Сканирование…';try{let r=await fetch('/api/setup/scan');if(r.status===202){await new Promise(x=>setTimeout(x,1600));r=await fetch('/api/setup/scan')}if(!r.ok)throw Error(r.status);let a=await r.json(),old=$('networks');if(old)old.remove();let sel=document.createElement('select');sel.id='networks';sel.innerHTML='<option value="">Выберите сеть</option>'+a.map(n=>'<option>'+String(n.ssid).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</option>').join('');$('ssid').before(sel);sel.onchange=()=>{$('ssid').value=sel.value};status.textContent='Найдено сетей: '+a.length}catch(e){status.textContent='Ошибка сканирования: '+e.message}};
+$('scan').onclick=async()=>{status.textContent='Сканирование…';try{let a=null;for(let i=0;i<18;i++){let r=await fetch('/api/setup/scan');if(r.status===202){await new Promise(x=>setTimeout(x,500));continue}if(!r.ok)throw Error(r.status);a=await r.json();if(Array.isArray(a))break;await new Promise(x=>setTimeout(x,500))}if(!Array.isArray(a))throw Error('timeout');let old=$('networks');if(old)old.remove();let sel=document.createElement('select');sel.id='networks';sel.innerHTML='<option value="">Выберите сеть</option>'+a.map(n=>'<option>'+String(n.ssid).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</option>').join('');$('ssid').before(sel);sel.onchange=()=>{$('ssid').value=sel.value};status.textContent='Найдено сетей: '+a.length}catch(e){status.textContent='Ошибка сканирования: '+e.message}};
 $('connect').onclick=async()=>{let ssid=$('ssid').value.trim(),password=$('pass').value;if(!ssid)return status.textContent='Введите SSID';try{let r=await fetch('/api/setup/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid,password})}),d=await r.json();if(!r.ok)throw Error(d.error||r.status);status.textContent='Проверяю подключение…';for(let i=0;i<35;i++){await new Promise(x=>setTimeout(x,1000));let q=await(await fetch('/api/setup/status')).json();if(q.candidate_state==='connected'){status.textContent='Подключено. Настройки сохранены; точка настройки отключается.';return}if(q.candidate_state==='failed'){status.textContent='Не удалось подключиться. Старые настройки сохранены. Проверьте пароль.';return}}status.textContent='Проверка ещё продолжается.'}catch(e){status.textContent='Ошибка: '+e.message}};
 </script></main></html>)STARTPAGE";
 
@@ -609,6 +609,10 @@ void setupRoutes() {
       nextSsid.trim();
       if (nextSsid.length() == 0 || nextSsid.length() > 32) {
         request->send(400, "application/json", "{\"error\":\"invalid_ssid\"}");
+        return;
+      }
+      if (nextPass.length() > 63 || (nextPass.length() > 0 && nextPass.length() < 8)) {
+        request->send(400, "application/json", R"({"error":"invalid_password"})");
         return;
       }
       if (!startWifiSaveAndConnect(nextSsid.c_str(), nextPass.c_str())) {
