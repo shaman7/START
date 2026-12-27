@@ -1,22 +1,19 @@
 #pragma once
-
-// Заполните локально. Не добавляйте реальные пароли в публичный репозиторий.
+// Общие параметры START. Секреты хранятся отдельно в project_secrets.h.
+#include "project_secrets.h"
 #define START_DEVICE_NAME "START-ESP32"
 #define START_AP_SSID "START-SETUP"
-#define START_AP_PASSWORD "" // Для production задайте уникальный пароль >= 8 символов.
-
 #define START_WIFI_SSID ""
 #define START_WIFI_PASSWORD ""
-
 #define START_HTTP_PORT 80
-#define START_WIFI_RETRY_MS 10000UL
-#define START_STATUS_PUSH_MS 2000UL
-#define START_FIRMWARE_VERSION "0.3.1"
-
+#define START_WIFI_RETRY_MS 30000UL
+#define START_FIRMWARE_VERSION "0.4.0"
 #ifndef START_BOARD_NAME
 #define START_BOARD_NAME "ESP32"
 #endif
-
 #ifndef START_ENABLE_TFT_DISPLAY
 #define START_ENABLE_TFT_DISPLAY 0
 #endif
+static_assert(sizeof(START_AP_PASSWORD) >= 9, "START_AP_PASSWORD must contain at least 8 characters");
+static_assert(sizeof(START_AUTH_USER) > 1, "START_AUTH_USER must not be empty");
+static_assert(sizeof(START_AUTH_PASSWORD) >= 13, "START_AUTH_PASSWORD must contain at least 12 characters");
