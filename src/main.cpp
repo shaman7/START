@@ -8,6 +8,7 @@
 #include <Update.h>
 #include "project_config.h"
 #include "start_events.h"
+#include "start_wifi_service.h"
 
 AsyncWebServer server(START_HTTP_PORT);
 Preferences prefs;
@@ -19,6 +20,11 @@ bool apMode = false;
 bool wasWifiConnected = false;
 bool arduinoOtaStarted = false;
 bool pendingWifiReconnect = false;
+volatile bool wifiServiceRequestPending = false;
+volatile bool wifiServiceClearPending = false;
+char wifiServiceSsid[33] = {};
+char wifiServicePassword[64] = {};
+portMUX_TYPE wifiServiceMux = portMUX_INITIALIZER_UNLOCKED;
 bool pendingWifiScan = false;
 bool wifiScanActive = false;
 bool scanForConnection = false;
@@ -38,6 +44,48 @@ String wifiPassword = START_WIFI_PASSWORD;
 // Browser Builder may generate this function to register enabled modules.
 // Core stays independent from concrete module names and implementations.
 extern void startRegisterModules() __attribute__((weak));
+
+// Узкий thread-safe вход для модулей: запросы применяются в основном loop().
+bool startWifiSaveAndConnect(const char* ssid, const char* password) {
+  if (!ssid || !password) return false;
+  const size_t ssidLen = strnlen(ssid, 33);
+  const size_t passLen = strnlen(password, 64);
+  if (ssidLen == 0 || ssidLen > 32 || passLen > 63 ||
+      (passLen > 0 && passLen < 8)) return false;
+  portENTER_CRITICAL(&wifiServiceMux);
+  if (wifiServiceRequestPending || wifiServiceClearPending) {
+    portEXIT_CRITICAL(&wifiServiceMux);
+    return false;
+  }
+  memcpy(wifiServiceSsid, ssid, ssidLen + 1);
+  memcpy(wifiServicePassword, password, passLen + 1);
+  wifiServiceRequestPending = true;
+  portEXIT_CRITICAL(&wifiServiceMux);
+  return true;
+}
+
+bool startWifiClearAndStartAp() {
+  portENTER_CRITICAL(&wifiServiceMux);
+  if (wifiServiceRequestPending || wifiServiceClearPending) {
+    portEXIT_CRITICAL(&wifiServiceMux);
+    return false;
+  }
+  wifiServiceClearPending = true;
+  portEXIT_CRITICAL(&wifiServiceMux);
+  return true;
+}
+
+StartWifiState startWifiGetState() {
+  switch (StartEvents::currentState()) {
+    case StartEvents::State::BOOT: return StartWifiState::BOOT;
+    case StartEvents::State::CONNECTING: return StartWifiState::CONNECTING;
+    case StartEvents::State::AP_MODE: return StartWifiState::AP_MODE;
+    case StartEvents::State::AP_STA_CONNECTING: return StartWifiState::AP_STA_CONNECTING;
+    case StartEvents::State::CONNECTED: return StartWifiState::CONNECTED;
+    case StartEvents::State::DISCONNECTED: return StartWifiState::DISCONNECTED;
+    default: return StartWifiState::UNKNOWN;
+  }
+}
 
 void loadSavedWifi() {
   savedWifiCount = 0;
@@ -450,6 +498,37 @@ void setup() {
 
 void loop() {
   const unsigned long now = millis();
+  bool applyWifiRequest = false;
+  bool clearWifiRequest = false;
+  char requestedSsid[33] = {};
+  char requestedPassword[64] = {};
+  portENTER_CRITICAL(&wifiServiceMux);
+  if (wifiServiceRequestPending) {
+    memcpy(requestedSsid, wifiServiceSsid, sizeof(requestedSsid));
+    memcpy(requestedPassword, wifiServicePassword, sizeof(requestedPassword));
+    wifiServiceRequestPending = false;
+    applyWifiRequest = true;
+  }
+  if (wifiServiceClearPending) {
+    wifiServiceClearPending = false;
+    clearWifiRequest = true;
+  }
+  portEXIT_CRITICAL(&wifiServiceMux);
+  if (clearWifiRequest) {
+    WiFi.disconnect(true, true);
+    savedWifiCount = 0;
+    wifiSsid = "";
+    wifiPassword = "";
+    prefs.remove("wifi_list");
+    prefs.remove("ssid");
+    prefs.remove("pass");
+    wasWifiConnected = false;
+    arduinoOtaStarted = false;
+    startAccessPoint();
+  } else if (applyWifiRequest) {
+    upsertSavedWifi(String(requestedSsid), String(requestedPassword));
+    pendingWifiReconnect = true;
+  }
   if (rebootAt != 0 && (long)(now - rebootAt) >= 0) {
     ESP.restart();
   }
