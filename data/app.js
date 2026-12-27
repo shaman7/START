@@ -24,7 +24,7 @@
   function go(page) {
     $$('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + page));
     $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.page === page));
-    $('#crumbName').textContent = ({ overview: 'Обзор', network: 'Сеть', system: 'Система' })[page] || page;
+    $('#crumbName').textContent = ({ overview: 'Обзор', network: 'Сеть', display: 'Дисплей', system: 'Система' })[page] || page;
     $('#sidebar').classList.remove('open');
     $('#scrim').classList.remove('show');
   }
@@ -52,6 +52,22 @@
     $('#ipValue').textContent = d.ip || '—';
     $('#ssidValue').textContent = d.ssid || '—';
     $('#displayFlag').textContent = d.display_enabled ? 'Включён' : 'Выключен';
+    const brightness = Number(d.display_brightness ?? 255);
+    const rotation = Number(d.display_rotation ?? 1);
+    $('#displayBrightnessState').textContent = brightness;
+    $('#displayRotationState').textContent = ['0°','90°','180°','270°'][rotation] || '—';
+    $('#displayModuleState').textContent = d.display_enabled ? 'Подключён' : 'Не установлен';
+    $('#moduleDisplay').textContent = d.display_enabled ? 'Активен' : 'Не установлен';
+    $('#chipModel').textContent = d.chip_model || '—';
+    $('#chipRevision').textContent = d.chip_revision ?? '—';
+    $('#flashSize').textContent = d.flash_size ? (Math.round(d.flash_size / 1048576 * 10) / 10) + ' MB' : '—';
+    $('#heapMin').textContent = d.heap_min ? Math.round(d.heap_min / 1024) + ' KB' : '—';
+    $('#bootFailures').textContent = d.boot_failures ?? 0;
+    if (document.activeElement !== $('#displayBrightness')) {
+      $('#displayBrightness').value = brightness;
+      $('#brightnessValue').textContent = brightness;
+    }
+    if (document.activeElement !== $('#displayRotation')) $('#displayRotation').value = String(rotation);
     const otaLabel = $('#arduinoOtaStatus');
     if (otaLabel) otaLabel.textContent = d.arduino_ota_ready ? 'Активен' : 'Ожидание Wi-Fi';
     $('#connectionLabel').textContent = d.recovery_mode ? 'RECOVERY' : (d.wifi_connected ? 'ONLINE' : (String(d.wifi_mode || '').includes('AP') || d.wifi_mode === 'SETUP_AP' ? 'AP MODE' : 'OFFLINE'));
@@ -78,6 +94,26 @@
     try {
       const r = await fetch('/api/status');
       if (r.ok) applyStatus(await r.json());
+    } catch {}
+  }
+
+  async function loadConfig() {
+    if (!isDevice) {
+      $('#displayBrightness').value = 210;
+      $('#brightnessValue').textContent = '210';
+      $('#displayRotation').value = '1';
+      return;
+    }
+    try {
+      const r = await fetch('/api/config');
+      if (!r.ok) return;
+      const d = await r.json();
+      if (d.display_brightness !== undefined) {
+        $('#displayBrightness').value = d.display_brightness;
+        $('#brightnessValue').textContent = d.display_brightness;
+      }
+      if (d.display_rotation !== undefined) $('#displayRotation').value = String(d.display_rotation);
+      $('#displayModuleState').textContent = d.display_supported ? 'Подключён' : 'Не установлен';
     } catch {}
   }
 
@@ -185,6 +221,30 @@
     }
   };
 
+  $('#displayBrightness').oninput = e => {
+    $('#brightnessValue').textContent = e.target.value;
+  };
+
+  $('#saveDisplaySettings').onclick = async () => {
+    const display_brightness = Number($('#displayBrightness').value);
+    const display_rotation = Number($('#displayRotation').value);
+    if (!isDevice) return toast('Превью: настройки дисплея выбраны');
+    try {
+      const r = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ display_brightness, display_rotation })
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+      $('#displayBrightnessState').textContent = display_brightness;
+      $('#displayRotationState').textContent = ['0°','90°','180°','270°'][display_rotation];
+      toast(d.reboot_required ? 'Настройки сохранены. Перезагрузка для смены ориентации…' : 'Яркость сохранена и применена');
+    } catch (e) {
+      toast('Не удалось сохранить: ' + e.message);
+    }
+  };
+
   $('#saveSettings').onclick = async () => {
     const name = $('#deviceName').value.trim();
     if (!name) return toast('Введите имя');
@@ -247,6 +307,7 @@
   $('#refreshBtn').onclick = () => { refreshStatus(); toast('Обновлено'); };
 
   refreshStatus();
+  loadConfig();
   loadSavedWifi();
   setInterval(refreshStatus, 2500);
 })();
