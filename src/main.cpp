@@ -481,16 +481,6 @@ void loop() {
     lastWifiAttempt = now;
     WiFi.reconnect();
   }
-  if (!apMode && WiFi.status() != WL_CONNECTED &&
-      (now - wifiConnectStartedAt) >= 30000UL) {
-    startAccessPoint();
-  }
-  if (!apMode && WiFi.status() != WL_CONNECTED &&
-      now - lastWifiAttempt >= START_WIFI_RETRY_MS) {
-    lastWifiAttempt = now;
-    Serial.println("[NET] Wi-Fi reconnect attempt");
-    WiFi.reconnect();
-  }
 #if START_ENABLE_TFT_DISPLAY
   displayUpdate({
     deviceName,
