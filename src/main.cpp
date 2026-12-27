@@ -493,7 +493,9 @@ void setupRoutes() {
   });
   server.on("/api/setup/connect", HTTP_POST,
     [](AsyncWebServerRequest* request) {
+      if (request->contentLength() == 0) {
       request->send(400, "application/json", R"({"error":"missing_body"})");
+      }
     }, nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
       if (recoveryMode || !apMode) {
@@ -552,7 +554,9 @@ void setupRoutes() {
   server.on("/api/wifi/delete", HTTP_POST,
     [](AsyncWebServerRequest* request) {
       if (!requireAuth(request)) return;
+      if (request->contentLength() == 0) {
       request->send(400, "application/json", "{\"error\":\"missing_body\"}");
+      }
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
@@ -593,7 +597,9 @@ void setupRoutes() {
   server.on("/api/wifi", HTTP_POST,
     [](AsyncWebServerRequest* request) {
       if (!requireAuth(request)) return;
+      if (request->contentLength() == 0) {
       request->send(400, "application/json", "{\"error\":\"missing_body\"}");
+      }
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
@@ -648,7 +654,9 @@ void setupRoutes() {
   server.on("/api/config", HTTP_POST,
     [](AsyncWebServerRequest* request) {
       if (!requireAuth(request)) return;
+      if (request->contentLength() == 0) {
       request->send(400, "application/json", "{\"error\":\"missing_body\"}");
+      }
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
