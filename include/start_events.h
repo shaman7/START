@@ -17,7 +17,7 @@ enum class State : unsigned char {
 struct Event {
   State state;
   const char* ssid;      // Временная строка: использовать/копировать внутри callback.
-  const char* password;  // Передаётся только внутренним модулям, никогда не логировать.
+  const char* password;  // Внутренним модулям для экрана/QR; не отдавать через Web API.
   const char* ip;
 };
 
