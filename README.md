@@ -1,6 +1,6 @@
 # START — ESP32 Firmware Core
 
-**Версия:** 0.6.0  
+**Версия:** 0.7.0  
 **Назначение:** минимальное ядро ESP32 с Wi-Fi provisioning, Web UI, Web OTA и ArduinoOTA.  
 **Профили:** ESP32-C3, ESP32-2432S028 (CYD), ESP32-S3-WROOM-1 N16R8.
 
@@ -127,10 +127,10 @@ pio run -e esp32-c3-ota -t upload --upload-port 192.168.1.50
 
 Профили используют отдельные таблицы разделов с двумя OTA app slots. Это обязательное условие для безопасного обновления прошивки по OTA. Для 4 MB и 16 MB используются разные CSV.
 
-## Проверки v0.6.0
+## Проверки v0.7.0
 
 - Host compile and behavior test for the event dispatcher (GNU C++11): PASS.
-- GitHub Actions matrix for ESP32-C3, CYD and ESP32-S3: triggered on PR updates; latest v0.6.0 run is tracked in PR #3.
+- GitHub Actions matrix for ESP32-C3, CYD and ESP32-S3: triggered on PR updates; latest v0.7.0 run is tracked in PR #3.
 - Hardware validation and real OTA: NOT TESTED.
 
 ### Hardware acceptance gate — ESP32-C3 and CYD
