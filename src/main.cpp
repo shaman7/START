@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <esp_system.h>
 #include <string.h>
 #include <WiFi.h>
 #include <WiFiClient.h>
@@ -33,6 +34,10 @@ unsigned long lastApRetryAt = 0;
 bool apMode = false;
 bool wasWifiConnected = false;
 bool arduinoOtaStarted = false;
+bool recoveryMode = false;
+bool bootMarkedOk = false;
+uint8_t badBootCount = 0;
+unsigned long bootOkAt = 0;
 bool pendingWifiReconnect = false;
 volatile bool wifiServiceRequestPending = false;
 volatile bool wifiServiceClearPending = false;
@@ -50,6 +55,56 @@ struct SavedWifi {
 };
 
 constexpr size_t kMaxSavedWifi = 5;
+
+void clearBootGuard() {
+  Preferences bootPrefs;
+  if (!bootPrefs.begin("start_boot", false)) return;
+  bootPrefs.putUChar("bad", 0);
+  bootPrefs.putBool("pending", false);
+  bootPrefs.end();
+  badBootCount = 0;
+}
+
+void beginBootGuard() {
+  Preferences bootPrefs;
+  if (!bootPrefs.begin("start_boot", false)) {
+    Serial.println("[BOOT] WARNING: boot guard storage unavailable");
+    return;
+  }
+  const bool previousPending = bootPrefs.getBool("pending", false);
+  uint8_t failures = bootPrefs.getUChar("bad", 0);
+  const esp_reset_reason_t reason = esp_reset_reason();
+  const bool crashReset = reason == ESP_RST_PANIC ||
+                          reason == ESP_RST_INT_WDT ||
+                          reason == ESP_RST_TASK_WDT ||
+                          reason == ESP_RST_WDT ||
+                          reason == ESP_RST_BROWNOUT;
+  if (previousPending && crashReset) {
+    if (failures < 3) ++failures;
+  } else if (!previousPending || !crashReset) {
+    failures = 0;
+  }
+  badBootCount = failures;
+  recoveryMode = failures >= 3;
+  bootPrefs.putUChar("bad", failures);
+  bootPrefs.putBool("pending", true);
+  bootPrefs.end();
+  bootOkAt = millis() + 60000UL;
+  Serial.printf("[BOOT] reset=%d crash_count=%u recovery=%s\\n",
+                static_cast<int>(reason), failures, recoveryMode ? "yes" : "no");
+}
+
+void markBootHealthy() {
+  if (bootMarkedOk || recoveryMode) return;
+  Preferences bootPrefs;
+  if (!bootPrefs.begin("start_boot", false)) return;
+  bootPrefs.putUChar("bad", 0);
+  bootPrefs.putBool("pending", false);
+  bootPrefs.end();
+  badBootCount = 0;
+  bootMarkedOk = true;
+  Serial.println("[BOOT] Stable boot confirmed");
+}
 SavedWifi savedWifi[kMaxSavedWifi];
 size_t savedWifiCount = 0;
 String deviceName = START_DEVICE_NAME;
@@ -221,6 +276,8 @@ String statusJson() {
   doc["uptime_ms"] = millis();
   doc["heap_free"] = ESP.getFreeHeap();
   doc["wifi_connected"] = WiFi.status() == WL_CONNECTED;
+  doc["recovery_mode"] = recoveryMode;
+  doc["boot_failures"] = badBootCount;
   doc["wifi_mode"] = apMode ? (WiFi.status() == WL_CONNECTED ? "AP+STA" : "SETUP_AP") : "STA";
   doc["setup_mode"] = apMode;
   doc["internet_checked"] = internetChecked;
@@ -279,7 +336,7 @@ void startAccessPoint() {
     Serial.println("[NET] ERROR: Setup AP failed");
   }
 
-  if (savedWifiCount > 0 && wifiSsid.length() > 0 && !candidateWifiActive) {
+  if (!recoveryMode && savedWifiCount > 0 && wifiSsid.length() > 0 && !candidateWifiActive) {
     WiFi.setAutoReconnect(true);
     StartEvents::emitConnecting(wifiSsid.c_str(), apMode);
     WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
@@ -313,7 +370,7 @@ void startWifiScan(bool forConnection) {
 }
 
 void connectWiFi() {
-  if (savedWifiCount == 0) { startAccessPoint(); return; }
+  if (recoveryMode || savedWifiCount == 0) { startAccessPoint(); return; }
   if (savedWifiCount > 1) { startWifiScan(true); return; }
   beginWifiConnection(0);
 }
@@ -334,6 +391,20 @@ void sendGzipAsset(AsyncWebServerRequest* request, const char* contentType,
   request->send(res);
 }
 
+
+static const char kRecoveryPage[] PROGMEM = R"RECOVERY(
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>START Recovery</title><style>
+*{box-sizing:border-box}body{margin:0;padding:22px;background:#0b111a;color:#edf4ff;font:16px system-ui}main{max-width:520px;margin:7vh auto;padding:24px;border:1px solid #624b36;border-radius:18px;background:#151f2d}h1{margin-top:0}p{color:#bdc9d8;line-height:1.5}input,button{width:100%;padding:13px;margin-top:12px;border-radius:10px;border:1px solid #35485f;background:#0d1622;color:#fff;font:inherit}button{background:#38bdf8;color:#07111b;border:0;font-weight:700}button.secondary{background:#344256;color:#fff}#status{margin-top:16px;white-space:pre-wrap}
+</style><main><h1>START / Recovery Mode</h1>
+<p>Обнаружена серия аварийных перезапусков. Обычные модули временно отключены. Можно загрузить исправленную прошивку или попробовать обычный запуск.</p>
+<form id="ota" action="/api/ota" method="post" enctype="multipart/form-data"><input type="file" name="firmware" accept=".bin" required><button type="submit">Загрузить прошивку</button></form>
+<form action="/api/recovery/retry" method="post"><button class="secondary" type="submit">Сбросить счётчик и попробовать обычный запуск</button></form>
+<div id="status">Устройство ожидает действия.</div>
+<script>
+document.getElementById('ota').addEventListener('submit',e=>{const f=e.target.querySelector('input[type=file]');if(!f.files.length){e.preventDefault();return}document.getElementById('status').textContent='Загрузка прошивки… Не отключайте питание.'});
+</script></main></html>)RECOVERY";
+
 static const char kSetupPage[] PROGMEM = R"STARTPAGE(
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>START Wi-Fi Setup</title><style>
@@ -350,7 +421,20 @@ $('connect').onclick=async()=>{let ssid=$('ssid').value.trim(),password=$('pass'
 </script></main></html>)STARTPAGE";
 
 void setupRoutes() {
+  server.on("/recovery", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!recoveryMode) { request->redirect("/"); return; }
+    if (!requireAuth(request)) return;
+    request->send_P(200, "text/html; charset=utf-8", kRecoveryPage);
+  });
+  server.on("/api/recovery/retry", HTTP_POST, [](AsyncWebServerRequest* request) {
+    if (!recoveryMode) { request->send(404); return; }
+    if (!requireAuth(request)) return;
+    clearBootGuard();
+    request->send(202, "application/json", R"({"accepted":true,"message":"normal boot retry scheduled"})");
+    scheduleReboot(300);
+  });
   server.on("/setup", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (recoveryMode) { request->redirect("/recovery"); return; }
     if(!apMode){request->redirect("/");return;}
     request->send_P(200,"text/html; charset=utf-8",kSetupPage);
   });
@@ -399,6 +483,7 @@ void setupRoutes() {
       request->send(202, "application/json", R"({"ok":true})");
     });
   server.on("/", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (recoveryMode) { request->redirect("/recovery"); return; }
     if(apMode){request->redirect("/setup");return;}
     if (!requireAuth(request)) return;
     sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
@@ -566,7 +651,7 @@ void setupRoutes() {
       request->send(ok ? 200 : 500, "application/json",
         ok ? "{\"ok\":true,\"message\":\"Update complete; rebooting\"}"
            : "{\"ok\":false,\"message\":\"Update failed\"}");
-      if (ok) scheduleReboot(300);
+      if (ok) { clearBootGuard(); scheduleReboot(300); }
     },
     [](AsyncWebServerRequest* request, String, size_t index, uint8_t* data, size_t len, bool final) {
       if (!requireAuth(request)) return;
@@ -579,7 +664,7 @@ void setupRoutes() {
   );
 
   server.onNotFound([](AsyncWebServerRequest* request) {
-    if(apMode && request->method()==HTTP_GET){request->redirect("http://192.168.4.1/setup");return;}
+    if(apMode && request->method()==HTTP_GET){request->redirect(recoveryMode ? "http://192.168.4.1/recovery" : "http://192.168.4.1/setup");return;}
     if (!requireAuth(request)) return;
     if (request->method() == HTTP_GET) {
       sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
@@ -593,14 +678,16 @@ void setup() {
   Serial.begin(115200);
   delay(150);
   Serial.println("\n[START] Universal ESP starter boot");
-  if (startRegisterModules) startRegisterModules();
+  beginBootGuard();
+  if (!recoveryMode && startRegisterModules) startRegisterModules();
   StartEvents::emitBoot();
 
   prefs.begin("start", false);
   String savedName = prefs.getString("device", "");
   if (savedName.length() > 0) deviceName = savedName;
   loadSavedWifi();
-  connectWiFi();
+  if (recoveryMode) startAccessPoint();
+  else connectWiFi();
 
   setupRoutes();
   server.begin();
@@ -609,6 +696,7 @@ void setup() {
 
 void loop() {
   const unsigned long now = millis();
+  if (!recoveryMode && !bootMarkedOk && static_cast<long>(now - bootOkAt) >= 0) markBootHealthy();
   bool applyWifiRequest = false;
   bool clearWifiRequest = false;
   bool startApRequest = false;
