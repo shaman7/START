@@ -1,7 +1,7 @@
 #include "ui_screens.h"
 #include "tft_config.h"
 #include "project_config.h"
-#include <qrcode.h>
+#include "third_party/qrcodegen.h"
 #include <cstring>
 #include <stdio.h>
 
@@ -38,12 +38,17 @@ static void drawQr(const char* ssid,const char* pass) {
   char escaped[2][129]{};
   for(int f=0;f<2;f++) { size_t e=0; for(size_t i=0;fields[f][i] && e+2<sizeof(escaped[f]);i++) { char c=fields[f][i]; if(c=='\\'||c==';'||c==','||c=='"'||c==':') escaped[f][e++]='\\'; escaped[f][e++]=c; } escaped[f][e]=0; }
   snprintf(payload,sizeof(payload),"WIFI:T:WPA;S:%s;P:%s;;",escaped[0],escaped[1]);
-  QRCode q; uint8_t data[qrcode_getBufferSize(12)];
-  if(qrcode_initText(&q,data,12,ECC_MEDIUM,payload)<0) return;
-  const int scale=2, size=q.size*scale, ox=10, oy=47;
+  // Версия 13 покрывает максимально возможный Wi-Fi payload этого экрана.
+  // Статические буферы не расходуют стек задачи отрисовки.
+  static uint8_t tempBuffer[qrcodegen_BUFFER_LEN_FOR_VERSION(13)];
+  static uint8_t qrBuffer[qrcodegen_BUFFER_LEN_FOR_VERSION(13)];
+  if(!qrcodegen_encodeText(payload,tempBuffer,qrBuffer,qrcodegen_Ecc_MEDIUM,
+      qrcodegen_VERSION_MIN,13,qrcodegen_Mask_AUTO,true)) return;
+  const int modules=qrcodegen_getSize(qrBuffer);
+  const int scale=2, size=modules*scale, ox=10, oy=47;
   tft.fillRect(ox-3,oy-3,size+6,size+6,WHITE);
-  for(uint8_t y=0;y<q.size;y++) for(uint8_t x=0;x<q.size;x++)
-    if(qrcode_getModule(&q,x,y)) tft.fillRect(ox+x*scale,oy+y*scale,scale,scale,BG);
+  for(int y=0;y<modules;y++) for(int x=0;x<modules;x++)
+    if(qrcodegen_getModule(qrBuffer,x,y)) tft.fillRect(ox+x*scale,oy+y*scale,scale,scale,BG);
 }
 void drawProvisionHome(const char* ssid,const char* pass,const char* ip) {
   header("WI-FI SETUP");
