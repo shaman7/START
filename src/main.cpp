@@ -151,6 +151,10 @@ bool requireAuth(AsyncWebServerRequest* request) {
 void startAccessPoint() {
   WiFi.mode(savedWifiCount > 0 ? WIFI_AP_STA : WIFI_AP);
   WiFi.softAP(START_AP_SSID, START_AP_PASSWORD);
+  if (savedWifiCount > 0 && wifiSsid.length() > 0) {
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
+  }
   apMode = true;
   lastApRetryAt = millis();
   Serial.printf("[NET] Setup AP: %s at %s\\n", START_AP_SSID, WiFi.softAPIP().toString().c_str());
