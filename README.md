@@ -13,7 +13,7 @@
 - Device Info: плата, версия, uptime, heap, сеть.
 - Web assets встраиваются в прошивку в gzip-виде.
 
-В Lean Core не входят MQTT, BLE, ESP-NOW и датчики. Для `esp32-cyd` доступен отдельный `tft_display` module с LovyanGFX, QR Setup AP и экранным Wi-Fi provisioning. Модуль не компилируется для C3/S3.
+В Lean Core не входят MQTT, BLE, ESP-NOW и датчики. Для `esp32-cyd` доступен отдельный `tft_display` module с TFT_eSPI, QR Setup AP и экранным Wi-Fi provisioning. Модуль не компилируется для C3/S3.
 
 ## State Machine и события модулей
 
@@ -36,7 +36,7 @@ Setup AP всегда работает в режиме `WIFI_AP_STA`, в том 
 
 ### TFT для CYD
 
-Модуль `modules/tft_display` подключается только в профиле `esp32-cyd`. Он использует LovyanGFX + XPT2046, показывает QR Setup AP, список Wi-Fi сетей и экранную клавиатуру. Core остаётся независимым от конкретной реализации дисплея. Pinout относится к распространённой ILI9341 ревизии; платы с ST7789 требуют отдельной конфигурации.
+Модуль `modules/tft_display` подключается только в профиле `esp32-cyd`. Он использует TFT_eSPI + calibrated XPT2046 bit-bang reader, показывает QR Setup AP, список Wi-Fi сетей и экранную клавиатуру. Core остаётся независимым от конкретной реализации дисплея. Pinout относится к распространённой ILI9341 ревизии; платы с ST7789 требуют отдельной конфигурации.
 
 Модуль TFT не подключается к внутренним объектам Core: он использует только Event API и `start_wifi_service.h`. Сборка CYD включает LovyanGFX и встроенный QR Code generator Nayuki (C, MIT); C3/S3 не получают TFT- и QR-код. Сервис `startWifiStartAp()` позволяет открыть Setup AP с рабочего экрана, не удаляя сохранённые сети.
 
