@@ -6,7 +6,6 @@
 #include <WiFi.h>
 #include <WiFiClient.h>
 #include <DNSServer.h>
-#include <mbedtls/md.h>
 #include <ArduinoOTA.h>
 #include <Preferences.h>
 #include <AsyncTCP.h>
@@ -21,7 +20,6 @@ AsyncWebServer server(START_HTTP_PORT);
 Preferences prefs;
 DNSServer dnsServer;
 bool dnsActive=false;
-String setupApPassword;
 bool candidateWifiActive=false;
 String candidateWifiSsid,candidateWifiPassword;
 unsigned long candidateWifiStartedAt=0;
@@ -153,19 +151,6 @@ size_t savedWifiCount = 0;
 String deviceName = START_DEVICE_NAME;
 String wifiSsid = START_WIFI_SSID;
 String wifiPassword = START_WIFI_PASSWORD;
-
-String makeDeviceApPassword() {
-  uint8_t mac[6]={}; WiFi.macAddress(mac);
-  char input[96]; snprintf(input,sizeof(input),"%s:%02X%02X%02X%02X%02X%02X",START_AP_PASSWORD,mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);
-  uint8_t digest[32]={}; const mbedtls_md_info_t* md=mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-  if (!md || mbedtls_md(md, reinterpret_cast<const unsigned char*>(input), strlen(input), digest) != 0) {
-    Serial.println("[NET] ERROR: Setup AP password derivation failed");
-    return String();
-  }
-  static const char hex[]="0123456789ABCDEF"; char out[21]={};
-  for(size_t i=0;i<10;i++){out[i*2]=hex[digest[i]>>4];out[i*2+1]=hex[digest[i]&0x0F];}
-  return String(out);
-}
 
 // Browser Builder may generate this function to register enabled modules.
 // Core stays independent from concrete module names and implementations.
@@ -344,16 +329,15 @@ String statusJson() {
   return out;
 }
 
-bool requireAuth(AsyncWebServerRequest* request) {
-  if (request->authenticate(START_AUTH_USER, START_AUTH_PASSWORD)) return true;
-  request->requestAuthentication();
-  return false;
+// В отладочной версии START авторизация временно отключена.
+bool debugAccessAllowed(AsyncWebServerRequest* request) {
+  (void)request;
+  return true;
 }
 
 void beginArduinoOta() {
   if (arduinoOtaStarted || WiFi.status() != WL_CONNECTED) return;
   ArduinoOTA.setHostname(deviceName.c_str());
-  ArduinoOTA.setPassword(START_ARDUINO_OTA_PASSWORD);
   ArduinoOTA.onStart([]() { Serial.println("[OTA] ArduinoOTA update started"); });
   ArduinoOTA.onEnd([]() { Serial.println("[OTA] ArduinoOTA update complete"); });
   ArduinoOTA.onError([](ota_error_t error) {
@@ -365,23 +349,18 @@ void beginArduinoOta() {
 }
 
 void startAccessPoint() {
-  // Setup AP всегда работает в AP+STA: сканирование не отключает точку доступа.
-  if (setupApPassword.length() == 0) setupApPassword = makeDeviceApPassword();
-  if (setupApPassword.length() < 8) {
-    apMode = false;
-    Serial.println("[NET] ERROR: refusing to start Setup AP without a derived WPA2 password");
-    return;
-  }
+  // DEBUG: открытая точка настройки без WPA2-пароля.
+  // Использовать только для локальной отладки, не в публичных сетях.
   WiFi.mode(WIFI_AP_STA);
-  const bool apStarted = WiFi.softAP(START_AP_SSID, setupApPassword.c_str());
+  const bool apStarted = WiFi.softAP(START_AP_SSID);
   apMode = apStarted;
   lastApRetryAt = millis();
   wifiConnectStartedAt = lastApRetryAt;
 
   if (apStarted) {
     const String apIp = WiFi.softAPIP().toString();
-    StartEvents::emitApStarted(START_AP_SSID, setupApPassword.c_str(), apIp.c_str());
-    Serial.printf("[NET] Setup AP password: %s\n", setupApPassword.c_str());
+    StartEvents::emitApStarted(START_AP_SSID, "", apIp.c_str());
+    Serial.println("[NET] Setup AP: OPEN (no password)");
     if(!dnsActive) dnsActive=dnsServer.start(53,"*",WiFi.softAPIP());
     Serial.printf("[NET] Setup AP: %s at %s\n", START_AP_SSID, apIp.c_str());
   } else {
@@ -489,12 +468,12 @@ bool isSetupApClient(AsyncWebServerRequest* request) {
 void setupRoutes() {
   server.on("/recovery", HTTP_GET, [](AsyncWebServerRequest* request) {
     if (!recoveryMode) { request->redirect("/"); return; }
-    if (!requireAuth(request)) return;
+    if (!debugAccessAllowed(request)) return;
     request->send_P(200, "text/html; charset=utf-8", kRecoveryPage);
   });
   server.on("/api/recovery/retry", HTTP_POST, [](AsyncWebServerRequest* request) {
     if (!recoveryMode) { request->send(404); return; }
-    if (!requireAuth(request)) return;
+    if (!debugAccessAllowed(request)) return;
     clearBootGuard();
     request->send(202, "application/json", R"({"accepted":true,"message":"normal boot retry scheduled"})");
     scheduleReboot(300);
@@ -555,24 +534,24 @@ void setupRoutes() {
   server.on("/", HTTP_GET, [](AsyncWebServerRequest* request) {
     if (recoveryMode) { request->redirect("/recovery"); return; }
     if(apMode){request->redirect("/setup");return;}
-    if (!requireAuth(request)) return;
+    if (!debugAccessAllowed(request)) return;
     sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
   });
   server.on("/index.html", HTTP_GET, [](AsyncWebServerRequest* request) {
-    if (!requireAuth(request)) return;
+    if (!debugAccessAllowed(request)) return;
     sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
   });
   server.on("/style.css", HTTP_GET, [](AsyncWebServerRequest* request) {
-    if (!requireAuth(request)) return;
+    if (!debugAccessAllowed(request)) return;
     sendGzipAsset(request, "text/css; charset=utf-8", style_css_gz_start, style_css_gz_end);
   });
   server.on("/app.js", HTTP_GET, [](AsyncWebServerRequest* request) {
-    if (!requireAuth(request)) return;
+    if (!debugAccessAllowed(request)) return;
     sendGzipAsset(request, "application/javascript; charset=utf-8", app_js_gz_start, app_js_gz_end);
   });
 
   server.on("/api/wifi/saved", HTTP_GET, [](AsyncWebServerRequest* request) {
-    if (!requireAuth(request)) return;
+    if (!debugAccessAllowed(request)) return;
     JsonDocument doc;
     JsonArray arr = doc.to<JsonArray>();
     for (size_t i = 0; i < savedWifiCount; ++i) {
@@ -587,14 +566,14 @@ void setupRoutes() {
 
   server.on("/api/wifi/delete", HTTP_POST,
     [](AsyncWebServerRequest* request) {
-      if (!requireAuth(request)) return;
+      if (!debugAccessAllowed(request)) return;
       if (request->contentLength() == 0) {
       request->send(400, "application/json", "{\"error\":\"missing_body\"}");
       }
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
-      if (!requireAuth(request)) return;
+      if (!debugAccessAllowed(request)) return;
       if (index != 0 || len != total) return;
       JsonDocument doc;
       if (deserializeJson(doc, data, len)) {
@@ -609,7 +588,7 @@ void setupRoutes() {
   );
 
   server.on("/api/wifi/scan", HTTP_GET, [](AsyncWebServerRequest* request) {
-    if (!requireAuth(request)) return;
+    if (!debugAccessAllowed(request)) return;
     if (wifiScanActive && scanForConnection) {
       request->send(409, "application/json", "{\"error\":\"wifi_connect_scan_busy\"}");
       return;
@@ -630,14 +609,14 @@ void setupRoutes() {
 
   server.on("/api/wifi", HTTP_POST,
     [](AsyncWebServerRequest* request) {
-      if (!requireAuth(request)) return;
+      if (!debugAccessAllowed(request)) return;
       if (request->contentLength() == 0) {
       request->send(400, "application/json", "{\"error\":\"missing_body\"}");
       }
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
-      if (!requireAuth(request)) return;
+      if (!debugAccessAllowed(request)) return;
       if (index != 0 || len != total) return;
       JsonDocument doc;
       if (deserializeJson(doc, data, len)) {
@@ -670,12 +649,12 @@ void setupRoutes() {
   );
 
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest* request) {
-    if (!requireAuth(request)) return;
+    if (!debugAccessAllowed(request)) return;
     request->send(200, "application/json", statusJson());
   });
 
   server.on("/api/config", HTTP_GET, [](AsyncWebServerRequest* request) {
-    if (!requireAuth(request)) return;
+    if (!debugAccessAllowed(request)) return;
     JsonDocument doc;
     doc["device_name"] = deviceName;
     doc["firmware"] = START_FIRMWARE_VERSION;
@@ -687,14 +666,14 @@ void setupRoutes() {
 
   server.on("/api/config", HTTP_POST,
     [](AsyncWebServerRequest* request) {
-      if (!requireAuth(request)) return;
+      if (!debugAccessAllowed(request)) return;
       if (request->contentLength() == 0) {
       request->send(400, "application/json", "{\"error\":\"missing_body\"}");
       }
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
-      if (!requireAuth(request)) return;
+      if (!debugAccessAllowed(request)) return;
       if (index != 0 || len != total) return;
       JsonDocument doc;
       if (deserializeJson(doc, data, len)) {
@@ -719,14 +698,14 @@ void setupRoutes() {
   );
 
   server.on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest* request) {
-    if (!requireAuth(request)) return;
+    if (!debugAccessAllowed(request)) return;
     request->send(202, "application/json", "{\"accepted\":true,\"message\":\"reboot scheduled\"}");
     scheduleReboot(250);
   });
 
   server.on("/api/ota", HTTP_POST,
     [](AsyncWebServerRequest* request) {
-      if (!requireAuth(request)) return;
+      if (!debugAccessAllowed(request)) return;
       const bool ok = !Update.hasError();
       request->send(ok ? 200 : 500, "application/json",
         ok ? "{\"ok\":true,\"message\":\"Update complete; rebooting\"}"
@@ -734,7 +713,7 @@ void setupRoutes() {
       if (ok) { clearBootGuard(); scheduleReboot(300); }
     },
     [](AsyncWebServerRequest* request, String, size_t index, uint8_t* data, size_t len, bool final) {
-      if (!requireAuth(request)) return;
+      if (!debugAccessAllowed(request)) return;
       if (index == 0) {
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) Update.printError(Serial);
       }
@@ -748,7 +727,7 @@ void setupRoutes() {
       request->redirect(recoveryMode ? "http://192.168.4.1/recovery" : "http://192.168.4.1/setup");
       return;
     }
-    if (!requireAuth(request)) return;
+    if (!debugAccessAllowed(request)) return;
     if (request->method() == HTTP_GET) {
       sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
     } else {
