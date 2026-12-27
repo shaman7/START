@@ -70,14 +70,22 @@ Setup AP использует уникальный для каждой плат�
 
 ## Секреты
 
-Скопировать `include/project_secrets.h.example` в `include/project_secrets.h` и задать уникальные значения:
+Создать локальные секреты можно автоматически (Windows PowerShell):
+
+```powershell
+.\tools\prepare-local-secrets.ps1
+```
+
+Скрипт генерирует криптографически случайные значения, создаёт `include/project_secrets.h`, выводит логин/пароли Web UI и ArduinoOTA для сохранения в менеджере паролей. Файл не перезаписывается, если уже существует. Фактический пароль Setup AP вычисляется индивидуально для каждой платы и показывается на CYD/Serial.
+
+При ручной настройке скопировать `include/project_secrets.h.example` в `include/project_secrets.h` и задать собственные значения:
 
 - `START_AP_PASSWORD` — локальный секрет-ключ для получения уникального пароля Setup AP (минимум 8 символов);
 - HTTP Basic Auth user/password — пароль минимум 12 символов;
 - ArduinoOTA password — минимум 12 символов;
 - `START_SECRETS_CONFIGURED = 1`.
 
-`project_secrets.h` исключён из Git. Не помещать реальные пароли в коммиты или README.
+`project_secrets.h` исключён из Git. Не помещать реальные пароли в коммиты, README или чат.
 
 HTTP Basic Auth не шифрует HTTP-трафик. Не публиковать панель или Web OTA в интернет; использовать только доверенную локальную сеть либо VPN/HTTPS-шлюз.
 
