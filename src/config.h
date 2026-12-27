@@ -39,18 +39,28 @@
 #define PIN_BTN_BOOT      0
 #define BTN_BOOT_HOLD_MS  5000   // удержание -> сброс настроек (factory reset)
 
+// Локальные параметры: include/secrets.h (не коммитится).
+#if __has_include(<secrets.h>)
+#include <secrets.h>
+#endif
+
 // ---------------- Точка доступа SETUP_AP ----------------
 #define AP_SSID_PREFIX "START-"
-#define AP_PASSWORD    "start1234"   // WPA2, не короче 8 символов
+#ifndef AP_PASSWORD
+#define AP_PASSWORD "start1234"  // Только для первичной локальной настройки; замените в secrets.h.
+#endif
 
 // ---------------- Boot Guard ----------------
 #define BOOT_GUARD_LIMIT      3       // столько неудачных стартов подряд -> recovery
 #define BOOT_GUARD_STABLE_MS  12000   // столько стабильной работы -> сброс счётчика
 
 // ---------------- HTTP Basic Auth для опасных POST ----------------
-// Пустой WEB_AUTH_PASSWORD = авторизация выключена.
-#define WEB_AUTH_USER     "admin"
+#ifndef WEB_AUTH_USER
+#define WEB_AUTH_USER "admin"
+#endif
+#ifndef WEB_AUTH_PASSWORD
 #define WEB_AUTH_PASSWORD ""
+#endif
 
 // ---------------- Wi-Fi ----------------
 #define WIFI_MAX_SAVED            5
