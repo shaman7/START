@@ -1,5 +1,7 @@
 #include <Arduino.h>
 #include <esp_system.h>
+#include <esp_task_wdt.h>
+#include <esp_idf_version.h>
 #include <string.h>
 #include <WiFi.h>
 #include <WiFiClient.h>
@@ -36,6 +38,7 @@ bool wasWifiConnected = false;
 bool arduinoOtaStarted = false;
 bool recoveryMode = false;
 bool bootMarkedOk = false;
+bool taskWatchdogReady = false;
 uint8_t badBootCount = 0;
 unsigned long bootOkAt = 0;
 bool pendingWifiReconnect = false;
@@ -97,6 +100,30 @@ void beginBootGuard() {
   bootPrefs.end();
   Serial.printf("[BOOT] reset=%d crash_count=%u recovery=%s\\n",
                 static_cast<int>(reason), failures, recoveryMode ? "yes" : "no");
+}
+
+
+void beginTaskWatchdog() {
+#if ESP_IDF_VERSION_MAJOR >= 5
+  esp_task_wdt_config_t config{};
+  config.timeout_ms = 30000;
+  config.idle_core_mask = (1U << portNUM_PROCESSORS) - 1U;
+  config.trigger_panic = true;
+  esp_err_t result = esp_task_wdt_init(&config);
+  if (result == ESP_ERR_INVALID_STATE) result = esp_task_wdt_reconfigure(&config);
+#else
+  esp_err_t result = esp_task_wdt_init(30, true);
+  if (result == ESP_ERR_INVALID_STATE) result = ESP_OK;
+#endif
+  if (result == ESP_OK) {
+    const esp_err_t addResult = esp_task_wdt_add(NULL);
+    taskWatchdogReady = (addResult == ESP_OK || addResult == ESP_ERR_INVALID_STATE);
+  }
+  Serial.printf("[WDT] task watchdog %s (30 s)\\n", taskWatchdogReady ? "active" : "unavailable");
+}
+
+void feedTaskWatchdog() {
+  if (taskWatchdogReady) esp_task_wdt_reset();
 }
 
 void markBootHealthy() {
@@ -685,6 +712,7 @@ void setup() {
   delay(150);
   Serial.println("\n[START] Universal ESP starter boot");
   beginBootGuard();
+  beginTaskWatchdog();
   if (!recoveryMode && startRegisterModules) startRegisterModules();
   StartEvents::emitBoot();
 
@@ -855,4 +883,5 @@ void loop() {
     WiFi.reconnect();
   }
   delay(5);
+  feedTaskWatchdog();
 }
