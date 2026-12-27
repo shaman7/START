@@ -22,6 +22,7 @@
     <nav class="nav">
       <button class="nav-item active" data-page="overview"><i>◫</i>Обзор</button>
       <button class="nav-item" data-page="network"><i>⌁</i>Сеть</button>
+      <button class="nav-item" data-page="display"><i>▣</i>Дисплей</button>
       <button class="nav-item" data-page="system"><i>⚙</i>Система</button>
     </nav>
     <div class="sidebar-bottom">
@@ -104,6 +105,37 @@
         </div>
       </section>
 
+      <section class="page" id="page-display">
+        <div class="page-heading">
+          <div><h1>Дисплей<span class="accent">.</span></h1><p>Настройки TFT для профиля CYD.</p></div>
+        </div>
+        <div class="two-col">
+          <section class="panel">
+            <div class="panel-head"><div><h3>Подсветка</h3><small>Яркость экрана, 10–255</small></div><b class="setting-value" id="brightnessValue">255</b></div>
+            <div class="range-wrap"><input id="displayBrightness" type="range" min="10" max="255" step="1" value="255"><div class="range-labels"><span>Минимум</span><span>Максимум</span></div></div>
+            <div class="field">
+              <label for="displayRotation">Ориентация экрана</label>
+              <select id="displayRotation">
+                <option value="0">Портрет 0°</option>
+                <option value="1" selected>Альбомная 90°</option>
+                <option value="2">Портрет 180°</option>
+                <option value="3">Альбомная 270°</option>
+              </select>
+            </div>
+            <p class="micro">Изменение ориентации сохранится и применится после автоматической перезагрузки. Яркость применяется сразу.</p>
+            <button class="btn primary full" id="saveDisplaySettings">Сохранить настройки дисплея</button>
+          </section>
+          <section class="panel">
+            <h3>Состояние дисплея</h3>
+            <div class="info-row"><span>Модуль</span><b id="displayModuleState">Проверка…</b></div>
+            <div class="info-row"><span>Текущая яркость</span><b id="displayBrightnessState">—</b></div>
+            <div class="info-row"><span>Ориентация</span><b id="displayRotationState">—</b></div>
+            <div class="info-row"><span>Профиль</span><b>ILI9341 · 320×240</b></div>
+            <div class="info-row"><span>Сенсор</span><b>XPT2046</b></div>
+          </section>
+        </div>
+      </section>
+
       <section class="page" id="page-system">
         <div class="page-heading">
           <div>
@@ -130,6 +162,24 @@
             <div class="ota-status" id="otaStatus">Готово</div>
             <p class="micro">ArduinoOTA запускается автоматически после подключения к Wi-Fi STA.</p>
             <button class="btn primary full" id="startOta" disabled>Загрузить .bin</button>
+          </section>
+        </div>
+        <div class="two-col diagnostics-row">
+          <section class="panel">
+            <h3>Диагностика устройства</h3>
+            <div class="info-row"><span>Модель ESP32</span><b id="chipModel">—</b></div>
+            <div class="info-row"><span>Ревизия чипа</span><b id="chipRevision">—</b></div>
+            <div class="info-row"><span>Flash</span><b id="flashSize">—</b></div>
+            <div class="info-row"><span>Минимум свободной RAM</span><b id="heapMin">—</b></div>
+            <div class="info-row"><span>Ошибки запуска</span><b id="bootFailures">—</b></div>
+          </section>
+          <section class="panel">
+            <h3>Базовые модули</h3>
+            <div class="info-row"><span>Wi-Fi Core</span><b class="green-text">Активен</b></div>
+            <div class="info-row"><span>TFT / Touch</span><b id="moduleDisplay">—</b></div>
+            <div class="info-row"><span>Web OTA</span><b class="green-text">Активен</b></div>
+            <div class="info-row"><span>BLE / MQTT</span><b>Подключаемые модули</b></div>
+            <p class="micro">BLE, MQTT, датчики и проектные функции добавляются отдельными модулями — базовое ядро остаётся независимым.</p>
           </section>
         </div>
       </section>
