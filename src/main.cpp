@@ -268,7 +268,7 @@ void beginWifiConnection(size_t index) {
 }
 
 void startWifiScan(bool forConnection) {
-  if (wifiScanActive) return;
+  if (wifiScanActive || WiFi.scanComplete() == WIFI_SCAN_RUNNING) return;
   scanForConnection = forConnection;
   WiFi.scanDelete();
   const int ret = WiFi.scanNetworks(true, true);
