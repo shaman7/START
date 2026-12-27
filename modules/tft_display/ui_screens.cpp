@@ -3,7 +3,7 @@
 #include <QRCode.h>
 #include <cstring>
 
-extern TftDisplay::Display tft;
+namespace TftDisplay { extern Display tft; }
 namespace TftDisplay {
 static constexpr uint16_t BG=0x0841, PANEL=0x18E3, ACCENT=0x05FF, WHITE=0xFFFF, MUTED=0x9CF3, GREEN=0x07E0, RED=0xF800;
 
@@ -30,14 +30,14 @@ void drawConnecting(const char* ssid) {
   for(int i=0;i<4;i++){tft.fillCircle(130+i*20,205,5,ACCENT);}
 }
 static void drawQr(const char* ssid,const char* pass) {
-  char payload[160]; size_t n=0;
+  char payload[280]; size_t n=0;
   const char* fields[2]={ssid?ssid:"",pass?pass:""};
-  char escaped[2][65]{};
+  char escaped[2][129]{};
   for(int f=0;f<2;f++) { for(size_t i=0;fields[f][i] && n<63;i++) { char c=fields[f][i]; if(c=='\\'||c==';'||c==','||c=='"'||c==':') escaped[f][n++]='\\'; escaped[f][n++]=c; } escaped[f][n]=0; n=0; }
   snprintf(payload,sizeof(payload),"WIFI:T:WPA;S:%s;P:%s;;",escaped[0],escaped[1]);
-  QRCode q; uint8_t data[qrcode_getBufferSize(8)];
-  if(qrcode_initText(&q,data,8,ECC_MEDIUM,payload)!=0) return;
-  const int scale=3, size=q.size*scale, ox=10, oy=47;
+  QRCode q; uint8_t data[qrcode_getBufferSize(12)];
+  qrcode_initText(&q,data,12,ECC_MEDIUM,payload);
+  const int scale=2, size=q.size*scale, ox=10, oy=47;
   tft.fillRect(ox-3,oy-3,size+6,size+6,WHITE);
   for(uint8_t y=0;y<q.size;y++) for(uint8_t x=0;x<q.size;x++)
     if(qrcode_getModule(&q,x,y)) tft.fillRect(ox+x*scale,oy+y*scale,scale,scale,BG);
