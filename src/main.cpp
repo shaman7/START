@@ -355,26 +355,48 @@ void setupRoutes() {
     request->send_P(200,"text/html; charset=utf-8",kSetupPage);
   });
   server.on("/api/setup/status", HTTP_GET, [](AsyncWebServerRequest* request) {
-    if(!apMode){request->send(403,"application/json","{}");return;}
-    JsonDocument d; d["candidate_state"]=candidateWifiActive?"connecting":(lastCandidateFailed?"failed":(lastCandidateSucceeded?"connected":"idle"));
-    String out;serializeJson(d,out);request->send(200,"application/json",out);
+    if (!apMode) { request->send(403, "application/json", R"({"error":"setup_mode_inactive"})"); return; }
+    JsonDocument d;
+    d["candidate_state"] = candidateWifiActive ? "connecting" :
+        (lastCandidateFailed ? "failed" : (lastCandidateSucceeded ? "connected" : "idle"));
+    String out; serializeJson(d, out); request->send(200, "application/json", out);
   });
   server.on("/api/setup/scan", HTTP_GET, [](AsyncWebServerRequest* request) {
-    if(!apMode){request->send(403,"application/json","[]");return;}
-    if(wifiScanActive||pendingWifiScan){request->send(202,"application/json","{\\\"scanning\\\":true}");return;}
-    if(lastScanJson.length()){String out=lastScanJson;lastScanJson="";request->send(200,"application/json",out);return;}
-    pendingWifiScan=true;request->send(202,"application/json","{\\\"scanning\\\":true}");
+    if (!apMode) { request->send(403, "application/json", R"([])"); return; }
+    if (wifiScanActive || pendingWifiScan) {
+      request->send(202, "application/json", R"({"scanning":true})"); return;
+    }
+    if (lastScanJson.length()) {
+      String out = lastScanJson; lastScanJson = "";
+      request->send(200, "application/json", out); return;
+    }
+    pendingWifiScan = true;
+    request->send(202, "application/json", R"({"scanning":true})");
   });
   server.on("/api/setup/connect", HTTP_POST,
-    [](AsyncWebServerRequest* request){request->send(400,"application/json","{\\\"error\\\":\\\"missing_body\\\"}");},nullptr,
-    [](AsyncWebServerRequest* request,uint8_t* data,size_t len,size_t index,size_t total){
-      if(!apMode){request->send(403,"application/json","{\\\"error\\\":\\\"setup_mode_inactive\\\"}");return;}
-      if(index!=0||len!=total||total>512)return;
-      JsonDocument d;if(deserializeJson(d,data,len)){request->send(400,"application/json","{\\\"error\\\":\\\"invalid_json\\\"}");return;}
-      String ssid=d["ssid"]|"";String pass=d["password"]|"";ssid.trim();
-      if(!ssid.length()||ssid.length()>32||pass.length()>63||(pass.length()>0&&pass.length()<8)){request->send(400,"application/json","{\\\"error\\\":\\\"invalid_credentials\\\"}");return;}
-      if(!startWifiSaveAndConnect(ssid.c_str(),pass.c_str())){request->send(409,"application/json","{\\\"error\\\":\\\"busy\\\"}");return;}
-      request->send(202,"application/json","{\\\"ok\\\":true}");
+    [](AsyncWebServerRequest* request) {
+      request->send(400, "application/json", R"({"error":"missing_body"})");
+    }, nullptr,
+    [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
+      if (!apMode) {
+        request->send(403, "application/json", R"({"error":"setup_mode_inactive"})"); return;
+      }
+      if (index != 0 || len != total || total > 512) return;
+      JsonDocument d;
+      if (deserializeJson(d, data, len)) {
+        request->send(400, "application/json", R"({"error":"invalid_json"})"); return;
+      }
+      String ssid = d["ssid"] | "";
+      String pass = d["password"] | "";
+      ssid.trim();
+      if (!ssid.length() || ssid.length() > 32 || pass.length() > 63 ||
+          (pass.length() > 0 && pass.length() < 8)) {
+        request->send(400, "application/json", R"({"error":"invalid_credentials"})"); return;
+      }
+      if (!startWifiSaveAndConnect(ssid.c_str(), pass.c_str())) {
+        request->send(409, "application/json", R"({"error":"busy"})"); return;
+      }
+      request->send(202, "application/json", R"({"ok":true})");
     });
   server.on("/", HTTP_GET, [](AsyncWebServerRequest* request) {
     if(apMode){request->redirect("/setup");return;}
