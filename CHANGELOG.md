@@ -9,6 +9,12 @@
 - Добавлены отдельные PlatformIO OTA environments с espota upload protocol.
 - Усилена проверка HTTP Basic Auth в body callbacks Wi-Fi и конфигурации.
 - CI расширен на сборку трёх профилей.
+- Добавлен независимый State Machine / Event API: boot, connecting, AP started, connected, disconnected и state changed.
+- Добавлен слабый hook `startRegisterModules()` для регистрации включённых Builder-модулей до события boot.
+- Setup AP переведена на `WIFI_AP_STA` и при первом запуске без сохранённых сетей.
+- Удалена прямая зависимость `main.cpp` от TFT API; дисплей должен подписываться на события как отдельный модуль.
+- Зафиксирован кандидат LovyanGFX для будущего CYD TFT-модуля; TFT_eSPI/VSPI_HOST требует отдельной проверки.
+- Аппаратные проверки и реальное OTA по-прежнему не выполнены; остаются обязательным gate перед закрытием Core.
 
 ## 0.4.0 — 2026-12-27
 - Добавлена HTTP Basic-аутентификация для панели, assets, API и OTA; учётные данные вынесены в локальный project_secrets.h (игнорируется Git).
