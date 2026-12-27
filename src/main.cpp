@@ -9,16 +9,17 @@
 #include "display_tft.h"
 
 AsyncWebServer server(START_HTTP_PORT);
-AsyncWebSocket ws("/ws");
 Preferences prefs;
 unsigned long lastWifiAttempt = 0;
 unsigned long wifiConnectStartedAt = 0;
 unsigned long lastStatusPush = 0;
 unsigned long rebootAt = 0;
+unsigned long lastApRetryAt = 0;
 bool apMode = false;
 bool pendingWifiReconnect = false;
 bool pendingWifiScan = false;
 bool wifiScanActive = false;
+bool scanForConnection = false;
 String lastScanJson = "";
 struct SavedWifi {
   String ssid;
@@ -142,61 +143,49 @@ String statusJson() {
   return out;
 }
 
-void pushStatus() {
-  ws.textAll(statusJson());
+bool requireAuth(AsyncWebServerRequest* request) {
+  if (request->authenticate(START_AUTH_USER, START_AUTH_PASSWORD)) return true;
+  request->requestAuthentication();
+  return false;
 }
 
 void startAccessPoint() {
-  WiFi.mode(WIFI_AP_STA);
-  const char* password = (strlen(START_AP_PASSWORD) >= 8) ? START_AP_PASSWORD : nullptr;
-  WiFi.softAP(START_AP_SSID, password);
+  WiFi.mode(savedWifiCount > 0 ? WIFI_AP_STA : WIFI_AP);
+  WiFi.softAP(START_AP_SSID, START_AP_PASSWORD);
   apMode = true;
-  Serial.printf("[NET] Setup AP: %s at %s\n", START_AP_SSID, WiFi.softAPIP().toString().c_str());
+  lastApRetryAt = millis();
+  Serial.printf("[NET] Setup AP: %s at %s\\n", START_AP_SSID, WiFi.softAPIP().toString().c_str());
 }
 
-void connectWiFi() {
-  if (savedWifiCount == 0 && wifiSsid.length() == 0) {
-    startAccessPoint();
-    return;
-  }
-  if (savedWifiCount > 1) {
-    const int n = WiFi.scanNetworks();
-    int bestSaved = -1;
-    int32_t bestRssi = -1000;
-    for (int i = 0; i < n; ++i) {
-      String found = WiFi.SSID(i);
-      int32_t rssi = WiFi.RSSI(i);
-      for (size_t s = 0; s < savedWifiCount; ++s) {
-        if (savedWifi[s].ssid == found && rssi > bestRssi) {
-          bestRssi = rssi;
-          bestSaved = static_cast<int>(s);
-        }
-      }
-    }
-    WiFi.scanDelete();
-    if (bestSaved >= 0) {
-      wifiSsid = savedWifi[bestSaved].ssid;
-      wifiPassword = savedWifi[bestSaved].pass;
-      Serial.printf("[NET] Best saved Wi-Fi found: %s (%d dBm)\n", wifiSsid.c_str(), static_cast<int>(bestRssi));
-    } else {
-      wifiSsid = savedWifi[0].ssid;
-      wifiPassword = savedWifi[0].pass;
-    }
-  } else if (savedWifiCount == 1) {
-    wifiSsid = savedWifi[0].ssid;
-    wifiPassword = savedWifi[0].pass;
-  }
-  apMode = false;
-  WiFi.mode(WIFI_STA);
+void beginWifiConnection(size_t index) {
+  if (index >= savedWifiCount) { startAccessPoint(); return; }
+  wifiSsid = savedWifi[index].ssid;
+  wifiPassword = savedWifi[index].pass;
+  WiFi.mode(apMode ? WIFI_AP_STA : WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
   lastWifiAttempt = millis();
   wifiConnectStartedAt = lastWifiAttempt;
-  Serial.printf("[NET] Connecting to Wi-Fi: %s\n", wifiSsid.c_str());
+  Serial.printf("[NET] Connecting to saved Wi-Fi: %s\\n", wifiSsid.c_str());
 }
 
-void onWsEvent(AsyncWebSocket*, AsyncWebSocketClient*, AwsEventType type, void*, uint8_t*, size_t) {
-  if (type == WS_EVT_CONNECT) pushStatus();
+void startWifiScan(bool forConnection) {
+  if (wifiScanActive) return;
+  scanForConnection = forConnection;
+  WiFi.scanDelete();
+  const int ret = WiFi.scanNetworks(true, true);
+  Serial.printf("[SCAN] start ret=%d mode=%d\\n", ret, static_cast<int>(WiFi.getMode()));
+  wifiScanActive = (ret == WIFI_SCAN_RUNNING || ret >= 0);
+  if (!wifiScanActive) {
+    if (forConnection && savedWifiCount > 0) beginWifiConnection(0);
+    else lastScanJson = "[]";
+  }
+}
+
+void connectWiFi() {
+  if (savedWifiCount == 0) { startAccessPoint(); return; }
+  if (savedWifiCount > 1) { startWifiScan(true); return; }
+  beginWifiConnection(0);
 }
 
 extern const uint8_t index_html_gz_start[] asm("_binary_data_index_html_gz_start");
@@ -217,19 +206,24 @@ void sendGzipAsset(AsyncWebServerRequest* request, const char* contentType,
 
 void setupRoutes() {
   server.on("/", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!requireAuth(request)) return;
     sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
   });
   server.on("/index.html", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!requireAuth(request)) return;
     sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
   });
   server.on("/style.css", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!requireAuth(request)) return;
     sendGzipAsset(request, "text/css; charset=utf-8", style_css_gz_start, style_css_gz_end);
   });
   server.on("/app.js", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!requireAuth(request)) return;
     sendGzipAsset(request, "application/javascript; charset=utf-8", app_js_gz_start, app_js_gz_end);
   });
 
   server.on("/api/wifi/saved", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!requireAuth(request)) return;
     JsonDocument doc;
     JsonArray arr = doc.to<JsonArray>();
     for (size_t i = 0; i < savedWifiCount; ++i) {
@@ -244,10 +238,12 @@ void setupRoutes() {
 
   server.on("/api/wifi/delete", HTTP_POST,
     [](AsyncWebServerRequest* request) {
+      if (!requireAuth(request)) return;
       request->send(400, "application/json", "{\"error\":\"missing_body\"}");
     },
     nullptr,
     [](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
+      if (!requireAuth(request)) return;
       if (index != 0 || len != total) return;
       JsonDocument doc;
       if (deserializeJson(doc, data, len)) {
@@ -262,8 +258,13 @@ void setupRoutes() {
   );
 
   server.on("/api/wifi/scan", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!requireAuth(request)) return;
+    if (wifiScanActive && scanForConnection) {
+      request->send(409, "application/json", "{\\"error\\":\\"wifi_connect_scan_busy\\"}");
+      return;
+    }
     if (wifiScanActive || pendingWifiScan) {
-      request->send(202, "application/json", "{\"scanning\":true}");
+      request->send(202, "application/json", "{\\"scanning\\":true}");
       return;
     }
     if (lastScanJson.length() > 0) {
@@ -273,7 +274,7 @@ void setupRoutes() {
       return;
     }
     pendingWifiScan = true;
-    request->send(202, "application/json", "{\"scanning\":true}");
+    request->send(202, "application/json", "{\\"scanning\\":true}");
   });
 
   server.on("/api/wifi", HTTP_POST,
@@ -308,10 +309,12 @@ void setupRoutes() {
   );
 
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!requireAuth(request)) return;
     request->send(200, "application/json", statusJson());
   });
 
   server.on("/api/config", HTTP_GET, [](AsyncWebServerRequest* request) {
+    if (!requireAuth(request)) return;
     JsonDocument doc;
     doc["device_name"] = deviceName;
     doc["firmware"] = START_FIRMWARE_VERSION;
@@ -338,6 +341,7 @@ void setupRoutes() {
         nextName.trim();
         if (nextName.length() > 0 && nextName.length() <= 32) {
           deviceName = nextName;
+          prefs.putString("device", deviceName);
         }
       }
       JsonDocument resp;
@@ -350,19 +354,22 @@ void setupRoutes() {
   );
 
   server.on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest* request) {
+    if (!requireAuth(request)) return;
     request->send(202, "application/json", "{\"accepted\":true,\"message\":\"reboot scheduled\"}");
     scheduleReboot(250);
   });
 
   server.on("/api/ota", HTTP_POST,
     [](AsyncWebServerRequest* request) {
+      if (!requireAuth(request)) return;
       const bool ok = !Update.hasError();
       request->send(ok ? 200 : 500, "application/json",
         ok ? "{\"ok\":true,\"message\":\"Update complete; rebooting\"}"
            : "{\"ok\":false,\"message\":\"Update failed\"}");
       if (ok) scheduleReboot(300);
     },
-    [](AsyncWebServerRequest*, String, size_t index, uint8_t* data, size_t len, bool final) {
+    [](AsyncWebServerRequest* request, String, size_t index, uint8_t* data, size_t len, bool final) {
+      if (!requireAuth(request)) return;
       if (index == 0) {
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) Update.printError(Serial);
       }
@@ -372,6 +379,7 @@ void setupRoutes() {
   );
 
   server.onNotFound([](AsyncWebServerRequest* request) {
+    if (!requireAuth(request)) return;
     if (request->method() == HTTP_GET) {
       sendGzipAsset(request, "text/html; charset=utf-8", index_html_gz_start, index_html_gz_end);
     } else {
@@ -392,8 +400,6 @@ void setup() {
   displayInit();
   connectWiFi();
 
-  ws.onEvent(onWsEvent);
-  server.addHandler(&ws);
   setupRoutes();
   server.begin();
   Serial.printf("[HTTP] Server started on port %u\n", START_HTTP_PORT);
@@ -410,57 +416,69 @@ void loop() {
   }
   if (pendingWifiScan) {
     pendingWifiScan = false;
-    lastScanJson = "";
-    WiFi.scanDelete();
-    const int ret = WiFi.scanNetworks(true, true);
-    Serial.printf("[SCAN] start ret=%d mode=%d ch=%d\n", ret, static_cast<int>(WiFi.getMode()), WiFi.channel());
-    if (ret == WIFI_SCAN_RUNNING) {
-      wifiScanActive = true;
-    } else if (ret >= 0) {
-      JsonDocument doc;
-      JsonArray arr = doc.to<JsonArray>();
-      for (int i = 0; i < ret; ++i) {
-        String ssid = WiFi.SSID(i);
-        Serial.printf("[SCAN]  #%d: '%s' (%d dBm)\n", i, ssid.c_str(), WiFi.RSSI(i));
-        if (ssid.length() == 0) continue;
-        JsonObject item = arr.add<JsonObject>();
-        item["ssid"] = ssid;
-        item["rssi"] = WiFi.RSSI(i);
-        item["secure"] = (WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
-      }
-      WiFi.scanDelete();
-      serializeJson(doc, lastScanJson);
-      wifiScanActive = false;
-    } else {
-      Serial.printf("[SCAN] failed to start (ret=%d)\n", ret);
-      lastScanJson = "[]";
-      wifiScanActive = false;
-    }
+    startWifiScan(false);
   }
   if (wifiScanActive) {
     const int n = WiFi.scanComplete();
     if (n >= 0) {
-      Serial.printf("[SCAN] complete: %d networks found\n", n);
-      JsonDocument doc;
-      JsonArray arr = doc.to<JsonArray>();
-      for (int i = 0; i < n; ++i) {
-        String ssid = WiFi.SSID(i);
-        Serial.printf("[SCAN]  #%d: '%s' (%d dBm)\n", i, ssid.c_str(), WiFi.RSSI(i));
-        if (ssid.length() == 0) continue;
-        JsonObject item = arr.add<JsonObject>();
-        item["ssid"] = ssid;
-        item["rssi"] = WiFi.RSSI(i);
-        item["secure"] = (WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
+      if (scanForConnection) {
+        int bestSaved = -1;
+        int32_t bestRssi = -1000;
+        for (int i = 0; i < n; ++i) {
+          const String found = WiFi.SSID(i);
+          for (size_t j = 0; j < savedWifiCount; ++j) {
+            if (savedWifi[j].ssid == found && WiFi.RSSI(i) > bestRssi) {
+              bestRssi = WiFi.RSSI(i);
+              bestSaved = static_cast<int>(j);
+            }
+          }
+        }
+        WiFi.scanDelete();
+        wifiScanActive = false;
+        scanForConnection = false;
+        beginWifiConnection(bestSaved >= 0 ? static_cast<size_t>(bestSaved) : 0);
+      } else {
+        JsonDocument doc;
+        JsonArray arr = doc.to<JsonArray>();
+        for (int i = 0; i < n; ++i) {
+          String ssid = WiFi.SSID(i);
+          if (ssid.isEmpty()) continue;
+          JsonObject item = arr.add<JsonObject>();
+          item["ssid"] = ssid;
+          item["rssi"] = WiFi.RSSI(i);
+          item["secure"] = (WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
+        }
+        WiFi.scanDelete();
+        serializeJson(doc, lastScanJson);
+        wifiScanActive = false;
       }
-      WiFi.scanDelete();
-      lastScanJson = "";
-      serializeJson(doc, lastScanJson);
-      wifiScanActive = false;
     } else if (n == WIFI_SCAN_FAILED) {
-      Serial.println("[SCAN] scanComplete returned WIFI_SCAN_FAILED (-2)");
-      lastScanJson = "[]";
+      WiFi.scanDelete();
       wifiScanActive = false;
+      if (scanForConnection && savedWifiCount > 0) beginWifiConnection(0);
+      scanForConnection = false;
+      if (lastScanJson.isEmpty()) lastScanJson = "[]";
     }
+  }
+  if (apMode && WiFi.status() == WL_CONNECTED) {
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_STA);
+    apMode = false;
+    Serial.println("[NET] STA connected; setup AP stopped");
+  }
+  if (!apMode && WiFi.status() != WL_CONNECTED &&
+      (now - wifiConnectStartedAt) >= 30000UL) {
+    startAccessPoint();
+  }
+  if (apMode && savedWifiCount > 0 && !wifiScanActive &&
+      (now - lastApRetryAt) >= START_WIFI_RETRY_MS) {
+    lastApRetryAt = now;
+    startWifiScan(true);
+  }
+  if (!apMode && WiFi.status() != WL_CONNECTED &&
+      now - lastWifiAttempt >= START_WIFI_RETRY_MS) {
+    lastWifiAttempt = now;
+    WiFi.reconnect();
   }
   if (!apMode && WiFi.status() != WL_CONNECTED &&
       (now - wifiConnectStartedAt) >= 30000UL) {
@@ -474,7 +492,6 @@ void loop() {
   }
   if (now - lastStatusPush >= START_STATUS_PUSH_MS) {
     lastStatusPush = now;
-    pushStatus();
   }
 #if START_ENABLE_TFT_DISPLAY
   displayUpdate({
@@ -489,6 +506,5 @@ void loop() {
     now
   });
 #endif
-  ws.cleanupClients();
   delay(5);
 }
